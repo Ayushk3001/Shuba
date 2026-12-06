@@ -207,3 +207,76 @@ export function calculateBusinessPnL(params: {
     netMarginPercent,
   };
 }
+
+export interface BusinessFundsSummary {
+  customerPaymentsIn: number;
+  partnerContributionsIn: number;
+  companyInvestmentsIn: number;
+  totalInflows: number;
+  businessExpensesOut: number;
+  refundsOut: number;
+  partnerSettlementsOut: number;
+  totalOutflows: number;
+  availableBusinessFunds: number;
+}
+
+/**
+ * Computes the actual Business Funds (Cash & Bank Pool) balance:
+ * - Inflows: Valid Customer Payments + Partner Capital Contributions + Company Investments/Loans
+ * - Outflows: Business-Funded Expenses + Customer Refunds + Partner Settlements
+ * Partner-funded personal expenses do NOT reduce Business Funds until reimbursed via Partner Settlements.
+ */
+export function calculateBusinessFundsBalance(params: {
+  payments: Array<{ amount: number; isReversed?: boolean }>;
+  partnerContributions: Array<{ amount: number }>;
+  businessInvestments: Array<{ amount: number; isReversed?: boolean }>;
+  expenses: Array<{ amount: number; fundingSource: string }>;
+  refunds: Array<{ amount: number }>;
+  partnerSettlements: Array<{ amount: number }>;
+}): BusinessFundsSummary {
+  const customerPaymentsIn = roundMoney(
+    params.payments
+      .filter((p) => !p.isReversed)
+      .reduce((s, p) => s + p.amount, 0)
+  );
+  const partnerContributionsIn = roundMoney(
+    params.partnerContributions.reduce((s, c) => s + c.amount, 0)
+  );
+  const companyInvestmentsIn = roundMoney(
+    params.businessInvestments
+      .filter((i) => !i.isReversed)
+      .reduce((s, i) => s + i.amount, 0)
+  );
+  const totalInflows = roundMoney(
+    customerPaymentsIn + partnerContributionsIn + companyInvestmentsIn
+  );
+
+  const businessExpensesOut = roundMoney(
+    params.expenses
+      .filter((e) => e.fundingSource === "BUSINESS_FUNDS")
+      .reduce((s, e) => s + e.amount, 0)
+  );
+  const refundsOut = roundMoney(
+    params.refunds.reduce((s, r) => s + r.amount, 0)
+  );
+  const partnerSettlementsOut = roundMoney(
+    params.partnerSettlements.reduce((s, st) => s + st.amount, 0)
+  );
+  const totalOutflows = roundMoney(
+    businessExpensesOut + refundsOut + partnerSettlementsOut
+  );
+
+  const availableBusinessFunds = roundMoney(totalInflows - totalOutflows);
+
+  return {
+    customerPaymentsIn,
+    partnerContributionsIn,
+    companyInvestmentsIn,
+    totalInflows,
+    businessExpensesOut,
+    refundsOut,
+    partnerSettlementsOut,
+    totalOutflows,
+    availableBusinessFunds,
+  };
+}

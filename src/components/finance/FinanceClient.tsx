@@ -3,13 +3,14 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, CreditCard, Receipt, RotateCcw, Upload } from "lucide-react";
+import { Plus, CreditCard, Receipt, RotateCcw, Upload, Landmark } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { CreatableSelect } from "@/components/ui/creatable-select";
 import { formatDate, formatINR } from "@/lib/utils/format";
+import { calculateBusinessFundsBalance } from "@/lib/calculations/finance";
 
 interface PaymentRow {
   id: string;
@@ -54,10 +55,43 @@ interface ExpenseRow {
   order: { id: string; orderNumber: string } | null;
 }
 
+interface InvestmentRow {
+  id: string;
+  investmentCode: string;
+  investmentDate: string | Date;
+  investmentType: string;
+  investorName: string;
+  amount: number;
+  paymentMethod: string;
+  referenceNumber: string | null;
+  notes: string | null;
+  isReversed: boolean;
+  recordedBy: { name: string };
+}
+
+interface PartnerContribRow {
+  id: string;
+  contributionDate: string | Date;
+  amount: number;
+  contributionType: string;
+  paymentMethod: string;
+  referenceNumber: string | null;
+  notes: string | null;
+  partner: { name: string };
+}
+
+interface PartnerSettleRow {
+  id: string;
+  amount: number;
+}
+
 export function FinanceClient({
   initialPayments,
   initialRefunds,
   initialExpenses,
+  initialInvestments,
+  initialPartnerContributions,
+  initialPartnerSettlements,
   orders,
   customers,
   categories,
@@ -70,20 +104,26 @@ export function FinanceClient({
   initialPayments: PaymentRow[];
   initialRefunds: RefundRow[];
   initialExpenses: ExpenseRow[];
+  initialInvestments: InvestmentRow[];
+  initialPartnerContributions: PartnerContribRow[];
+  initialPartnerSettlements: PartnerSettleRow[];
   orders: Array<{ id: string; orderNumber: string; customerName: string; outstandingBalance: number }>;
   customers: Array<{ id: string; name: string }>;
   categories: Array<{ id: string; name: string; isDirectCost: boolean }>;
   partners: Array<{ id: string; name: string }>;
   suppliers: Array<{ id: string; name: string }>;
-  defaultTab?: "payments" | "expenses" | "refunds";
+  defaultTab?: "payments" | "expenses" | "refunds" | "funds";
   openNewModal?: boolean;
   preselectedOrderId?: string;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"payments" | "expenses" | "refunds">(defaultTab);
+  const [tab, setTab] = useState<"payments" | "expenses" | "refunds" | "funds">(defaultTab);
   const [payments, setPayments] = useState(initialPayments);
   const [refunds, setRefunds] = useState(initialRefunds);
   const [expenses, setExpenses] = useState(initialExpenses);
+  const [investments, setInvestments] = useState(initialInvestments);
+  const [partnerContributions, setPartnerContributions] = useState(initialPartnerContributions);
+  const [partnerSettlements, setPartnerSettlements] = useState(initialPartnerSettlements);
   const [expenseCategories, setExpenseCategories] = useState(categories);
   const [supplierList, setSupplierList] = useState(suppliers);
   const [customerList, setCustomerList] = useState(customers);
@@ -109,6 +149,17 @@ export function FinanceClient({
     openNewModal && defaultTab === "expenses"
   );
   const [refundModal, setRefundModal] = useState(false);
+  const [investModal, setInvestModal] = useState(false);
+
+  const [investForm, setInvestForm] = useState({
+    investmentDate: todayStr,
+    investmentType: "COMPANY_FUNDS",
+    investorName: "",
+    amount: "",
+    paymentMethod: "BANK_TRANSFER",
+    referenceNumber: "",
+    notes: "",
+  });
 
   const [payForm, setPayForm] = useState({
     orderId: preselectedOrderId || orders[0]?.id || "",
@@ -150,9 +201,10 @@ export function FinanceClient({
   const [uploading, setUploading] = useState(false);
 
   async function reloadAll() {
-    const [pRes, eRes] = await Promise.all([
+    const [pRes, eRes, iRes] = await Promise.all([
       fetch("/api/finance/payments"),
       fetch("/api/finance/expenses"),
+      fetch("/api/finance/investments"),
     ]);
     if (pRes.ok) {
       const pData = await pRes.json();
@@ -166,6 +218,61 @@ export function FinanceClient({
         setExpenseCategories(eData.categories);
       }
     }
+    if (iRes.ok) {
+      const iData = await iRes.json();
+      setInvestments(iData.investments);
+      setPartnerContributions(iData.partnerContributions);
+      setPartnerSettlements(iData.partnerSettlements);
+    }
+  }
+
+  async function handleRecordInvestment(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/finance/investments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(investForm),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to record investment");
+        return;
+      }
+      toast.success("Investment / business funds recorded (excluded from revenue)");
+      setInvestModal(false);
+      setInvestForm({
+        investmentDate: todayStr,
+        investmentType: "COMPANY_FUNDS",
+        investorName: "",
+        amount: "",
+        paymentMethod: "BANK_TRANSFER",
+        referenceNumber: "",
+        notes: "",
+      });
+      await reloadAll();
+      router.refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReverseInvestment(id: string) {
+    if (!confirm("Reverse this investment entry? Financial history is preserved.")) return;
+    const res = await fetch("/api/finance/investments", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.error || "Failed to reverse entry");
+      return;
+    }
+    toast.success("Investment entry reversed");
+    await reloadAll();
+    router.refresh();
   }
 
   async function handleQuickAddExpenseCategory() {
@@ -354,8 +461,16 @@ export function FinanceClient({
     }
   }
 
-  const totalPayments = payments.reduce((s, p) => s + p.amount, 0);
-  const totalRefunds = refunds.reduce((s, r) => s + r.amount, 0);
+  const fundsSummary = calculateBusinessFundsBalance({
+    payments,
+    partnerContributions,
+    businessInvestments: investments,
+    expenses,
+    refunds,
+    partnerSettlements,
+  });
+
+  const totalPayments = fundsSummary.customerPaymentsIn;
   const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
   const pendingPartnerReimbursements = expenses
     .filter(
@@ -373,11 +488,15 @@ export function FinanceClient({
             Finance &amp; Expenses
           </h1>
           <p className="text-sm text-[#777777] mt-0.5">
-            Track customer payments, refunds, business expenses, and partner-funded bills.
+            Track business funds, investments, customer payments, refunds, and expenses.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => setInvestModal(true)}>
+            <Landmark className="w-4 h-4 text-[#35182F]" />
+            Add Investment / Funds
+          </Button>
           <Button variant="outline" onClick={() => setRefundModal(true)} disabled={orders.length === 0}>
             <RotateCcw className="w-4 h-4" />
             Record Refund
@@ -397,44 +516,68 @@ export function FinanceClient({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-[#777777]">Total Payments Received</p>
+            <p className="text-xs text-[#777777]">Available Business Funds</p>
+            <p
+              className={`text-xl font-semibold mt-1 ${
+                fundsSummary.availableBusinessFunds >= 0
+                  ? "text-[#35182F]"
+                  : "text-red-700"
+              }`}
+            >
+              {formatINR(fundsSummary.availableBusinessFunds)}
+            </p>
+            <p className="text-[11px] text-[#777777] mt-1">
+              In {formatINR(fundsSummary.totalInflows)} • Out{" "}
+              {formatINR(fundsSummary.totalOutflows)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-[#777777]">Capital &amp; Investments</p>
+            <p className="text-xl font-semibold mt-1 text-[#35182F]">
+              {formatINR(
+                fundsSummary.partnerContributionsIn +
+                  fundsSummary.companyInvestmentsIn
+              )}
+            </p>
+            <p className="text-[11px] text-[#777777] mt-1">
+              Partners {formatINR(fundsSummary.partnerContributionsIn)} • Company{" "}
+              {formatINR(fundsSummary.companyInvestmentsIn)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <p className="text-xs text-[#777777]">Customer Payments Received</p>
             <p className="text-xl font-semibold mt-1 text-emerald-700">
               {formatINR(totalPayments)}
             </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-[#777777]">Total Refunds Issued</p>
-            <p className="text-xl font-semibold mt-1 text-red-700">
-              {formatINR(totalRefunds)}
+            <p className="text-[11px] text-[#777777] mt-1">
+              Refunds issued: {formatINR(fundsSummary.refundsOut)}
             </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs text-[#777777]">Total Recorded Expenses</p>
-            <p className="text-xl font-semibold mt-1 text-[#35182F]">
+            <p className="text-xs text-[#777777]">Expenses &amp; Reimbursements</p>
+            <p className="text-xl font-semibold mt-1 text-amber-700">
               {formatINR(totalExpenses)}
             </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-[#777777]">Pending Partner Reimbursements</p>
-            <p className="text-xl font-semibold mt-1 text-amber-700">
-              {formatINR(pendingPartnerReimbursements)}
+            <p className="text-[11px] text-[#777777] mt-1">
+              Pending partner reimb.: {formatINR(pendingPartnerReimbursements)}
             </p>
           </CardContent>
         </Card>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#E7E7E7] pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E7E7E7] pb-2">
         {(
           [
             { key: "payments", label: `Payments & Income (${payments.length})` },
             { key: "expenses", label: `Expenses (${expenses.length})` },
+            { key: "funds", label: `Business Funds & Investments (${investments.length + partnerContributions.length})` },
             { key: "refunds", label: `Refunds (${refunds.length})` },
           ] as const
         ).map((t) => (
@@ -596,6 +739,140 @@ export function FinanceClient({
             </div>
           )}
         </Card>
+      )}
+
+      {tab === "funds" && (
+        <div className="space-y-6">
+          <Card className="overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#E7E7E7] flex items-center justify-between bg-[#FAFAF9]">
+              <div>
+                <h3 className="text-sm font-semibold text-[#252525]">
+                  Company Investments &amp; Business Funds
+                </h3>
+                <p className="text-xs text-[#777777]">
+                  Capital injections, business loans, grants, and owner deposits (excluded from Sales Revenue).
+                </p>
+              </div>
+              <Badge variant="gold">Not Revenue</Badge>
+            </div>
+            {investments.length === 0 ? (
+              <div className="p-8 text-center text-sm text-[#777777]">
+                No company investments or external fund deposits recorded yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#FAFAF9] border-b border-[#E7E7E7] text-xs text-[#777777] uppercase">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Code</th>
+                      <th className="px-4 py-3 font-medium">Date</th>
+                      <th className="px-4 py-3 font-medium">Source / Investor</th>
+                      <th className="px-4 py-3 font-medium">Type</th>
+                      <th className="px-4 py-3 font-medium">Method</th>
+                      <th className="px-4 py-3 font-medium">Amount</th>
+                      <th className="px-4 py-3 font-medium text-right">Status / Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E7E7E7]">
+                    {investments.map((inv) => (
+                      <tr key={inv.id} className="hover:bg-[#FAFAF9]">
+                        <td className="px-4 py-3 font-medium">
+                          {inv.investmentCode}
+                          {inv.referenceNumber && (
+                            <p className="text-xs text-[#777777]">
+                              Ref: {inv.referenceNumber}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-[#777777]">
+                          {formatDate(inv.investmentDate)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-medium">{inv.investorName}</p>
+                          {inv.notes && (
+                            <p className="text-xs text-[#777777]">{inv.notes}</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge variant="plum">
+                            {inv.investmentType.replace(/_/g, " ")}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-xs">{inv.paymentMethod}</td>
+                        <td
+                          className={`px-4 py-3 font-semibold ${
+                            inv.isReversed
+                              ? "line-through text-[#777777]"
+                              : "text-emerald-700"
+                          }`}
+                        >
+                          {formatINR(inv.amount)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {inv.isReversed ? (
+                            <Badge variant="danger">Reversed</Badge>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleReverseInvestment(inv.id)}
+                            >
+                              Reverse
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
+          <Card className="overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#E7E7E7] bg-[#FAFAF9]">
+              <h3 className="text-sm font-semibold text-[#252525]">
+                Partner Capital Contributions (Included in Business Funds)
+              </h3>
+            </div>
+            {partnerContributions.length === 0 ? (
+              <div className="p-8 text-center text-sm text-[#777777]">
+                No partner capital contributions recorded yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#FAFAF9] border-b border-[#E7E7E7] text-xs text-[#777777] uppercase">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Date</th>
+                      <th className="px-4 py-3 font-medium">Partner</th>
+                      <th className="px-4 py-3 font-medium">Type</th>
+                      <th className="px-4 py-3 font-medium">Method</th>
+                      <th className="px-4 py-3 font-medium text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E7E7E7]">
+                    {partnerContributions.map((c) => (
+                      <tr key={c.id}>
+                        <td className="px-4 py-3 text-xs text-[#777777]">
+                          {formatDate(c.contributionDate)}
+                        </td>
+                        <td className="px-4 py-3 font-medium">{c.partner.name}</td>
+                        <td className="px-4 py-3 text-xs">
+                          {c.contributionType.replace(/_/g, " ")}
+                        </td>
+                        <td className="px-4 py-3 text-xs">{c.paymentMethod}</td>
+                        <td className="px-4 py-3 text-right font-semibold text-[#35182F]">
+                          {formatINR(c.amount)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
       )}
 
       {tab === "refunds" && (
@@ -1176,6 +1453,23 @@ export function FinanceClient({
             </div>
           </div>
           <div>
+            <label className="block text-xs font-medium mb-1">Payment Method *</label>
+            <CreatableSelect
+              fieldKey="paymentMethod"
+              required
+              value={refForm.paymentMethod}
+              onChange={(val) =>
+                setRefForm({ ...refForm, paymentMethod: val })
+              }
+              defaultOptions={[
+                { value: "UPI", label: "UPI" },
+                { value: "BANK_TRANSFER", label: "Bank Transfer" },
+                { value: "CASH", label: "Cash" },
+                { value: "OTHER", label: "Other" },
+              ]}
+            />
+          </div>
+          <div>
             <label className="block text-xs font-medium mb-1">Reason *</label>
             <input
               required
@@ -1196,6 +1490,137 @@ export function FinanceClient({
             </Button>
             <Button type="submit" disabled={saving}>
               {saving ? "Saving..." : "Record Refund"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Investment / Business Funds Modal */}
+      <Modal
+        open={investModal}
+        onClose={() => setInvestModal(false)}
+        title="Add Investment / Business Funds"
+        description="Record capital, loans, or funds added to the business (separate from sales revenue)."
+      >
+        <form onSubmit={handleRecordInvestment} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium mb-1">Date *</label>
+              <input
+                type="date"
+                required
+                value={investForm.investmentDate}
+                onChange={(e) =>
+                  setInvestForm({ ...investForm, investmentDate: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">
+                Investment / Fund Type *
+              </label>
+              <CreatableSelect
+                fieldKey="investmentType"
+                required
+                value={investForm.investmentType}
+                onChange={(val) =>
+                  setInvestForm({ ...investForm, investmentType: val })
+                }
+                defaultOptions={[
+                  { value: "COMPANY_FUNDS", label: "Company Funds Deposit" },
+                  { value: "EXTERNAL_INVESTMENT", label: "External / Angel Investment" },
+                  { value: "BUSINESS_LOAN", label: "Business Loan" },
+                  { value: "GRANT", label: "Grant / Subsidy" },
+                  { value: "OTHER", label: "Other" },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              Investor / Source Name *
+            </label>
+            <input
+              required
+              value={investForm.investorName}
+              onChange={(e) =>
+                setInvestForm({ ...investForm, investorName: e.target.value })
+              }
+              placeholder="e.g., Company Reserve, HDFC Business Loan, Angel Investor..."
+              className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium mb-1">Amount (₹) *</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={investForm.amount}
+                onChange={(e) =>
+                  setInvestForm({ ...investForm, amount: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Method *</label>
+              <CreatableSelect
+                fieldKey="paymentMethod"
+                required
+                value={investForm.paymentMethod}
+                onChange={(val) =>
+                  setInvestForm({ ...investForm, paymentMethod: val })
+                }
+                defaultOptions={[
+                  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+                  { value: "UPI", label: "UPI" },
+                  { value: "CASH", label: "Cash" },
+                  { value: "OTHER", label: "Other" },
+                ]}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              Reference / Transaction ID
+            </label>
+            <input
+              value={investForm.referenceNumber}
+              onChange={(e) =>
+                setInvestForm({ ...investForm, referenceNumber: e.target.value })
+              }
+              className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">Notes</label>
+            <input
+              value={investForm.notes}
+              onChange={(e) =>
+                setInvestForm({ ...investForm, notes: e.target.value })
+              }
+              className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setInvestModal(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving..." : "Add Investment / Funds"}
             </Button>
           </div>
         </form>

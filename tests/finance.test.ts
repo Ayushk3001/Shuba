@@ -3,6 +3,7 @@ import {
   calculateOrderFinancials,
   calculateOutstandingBalance,
   calculateBusinessPnL,
+  calculateBusinessFundsBalance,
 } from "../src/lib/calculations/finance";
 
 describe("Order & Financial Calculations", () => {
@@ -130,5 +131,32 @@ describe("Order & Financial Calculations", () => {
     expect(pnl.grossProfit).toBe(4500);
     expect(pnl.operatingExpenses).toBe(1200);
     expect(pnl.operatingProfit).toBe(3300);
+  });
+
+  it("computes Available Business Funds accurately from inflows and outflows", () => {
+    const funds = calculateBusinessFundsBalance({
+      payments: [
+        { amount: 15000, isReversed: false },
+        { amount: 2000, isReversed: true },
+      ],
+      partnerContributions: [{ amount: 50000 }],
+      businessInvestments: [
+        { amount: 25000, isReversed: false },
+        { amount: 10000, isReversed: true },
+      ],
+      expenses: [
+        { amount: 8000, fundingSource: "BUSINESS_FUNDS" },
+        { amount: 3000, fundingSource: "PARTNER_FUNDS" }, // does NOT reduce business funds until reimbursed
+      ],
+      refunds: [{ amount: 1000 }],
+      partnerSettlements: [{ amount: 3000 }],
+    });
+
+    // Inflows: 15000 + 50000 + 25000 = 90000
+    // Outflows: 8000 + 1000 + 3000 = 12000
+    // Available Business Funds: 78000
+    expect(funds.totalInflows).toBe(90000);
+    expect(funds.totalOutflows).toBe(12000);
+    expect(funds.availableBusinessFunds).toBe(78000);
   });
 });

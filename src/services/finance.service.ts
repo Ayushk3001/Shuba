@@ -257,6 +257,93 @@ export async function recordExpense(
   });
 }
 
+export async function recordBusinessInvestment(
+  businessId: string,
+  userId: string,
+  input: {
+    investmentDate: string;
+    investmentType: string;
+    investorName: string;
+    amount: number;
+    paymentMethod: string;
+    referenceNumber?: string;
+    notes?: string;
+  }
+) {
+  return prisma.$transaction(async (tx) => {
+    const investmentCode = await generateCode("INV", () =>
+      tx.businessInvestment.count({ where: { businessId } })
+    );
+
+    const investment = await tx.businessInvestment.create({
+      data: {
+        businessId,
+        investmentCode,
+        investmentDate: new Date(input.investmentDate),
+        investmentType: input.investmentType,
+        investorName: input.investorName,
+        amount: roundMoney(input.amount),
+        paymentMethod: input.paymentMethod,
+        referenceNumber: input.referenceNumber || null,
+        notes: input.notes || null,
+        recordedById: userId,
+      },
+    });
+
+    await recordAuditLog(
+      {
+        businessId,
+        userId,
+        action: "RECORD_BUSINESS_INVESTMENT",
+        entityType: "BUSINESS_INVESTMENT",
+        entityId: investment.id,
+        details: {
+          investmentCode,
+          investmentType: input.investmentType,
+          investorName: input.investorName,
+          amount: input.amount,
+        },
+      },
+      tx
+    );
+
+    return investment;
+  });
+}
+
+export async function reverseBusinessInvestment(
+  businessId: string,
+  userId: string,
+  investmentId: string
+) {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.businessInvestment.findFirst({
+      where: { id: investmentId, businessId },
+    });
+    if (!existing) throw new Error("Investment record not found");
+    if (existing.isReversed) throw new Error("Investment is already reversed");
+
+    const updated = await tx.businessInvestment.update({
+      where: { id: investmentId },
+      data: { isReversed: true },
+    });
+
+    await recordAuditLog(
+      {
+        businessId,
+        userId,
+        action: "REVERSE_BUSINESS_INVESTMENT",
+        entityType: "BUSINESS_INVESTMENT",
+        entityId: investmentId,
+        details: { investmentCode: existing.investmentCode, amount: toNumber(existing.amount) },
+      },
+      tx
+    );
+
+    return updated;
+  });
+}
+
 export async function getDateRangeFilter(
   rangeKey: string,
   customStart?: string,

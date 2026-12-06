@@ -36,3 +36,13 @@ export const expenseSchema = z.object({
   isDirectOrderCost: z.boolean().default(false),
   notes: z.string().trim().max(500).optional().or(z.literal("")),
 });
+
+export const businessInvestmentSchema = z.object({
+  investmentDate: z.string().min(1, "Investment date is required"),
+  investmentType: z.string().trim().min(1, "Investment type is required").max(80),
+  investorName: z.string().trim().min(1, "Investor / Source name is required").max(120),
+  amount: z.coerce.number().positive("Amount must be greater than zero"),
+  paymentMethod: z.string().trim().min(1, "Payment method is required").max(80),
+  referenceNumber: z.string().trim().max(100).optional().or(z.literal("")),
+  notes: z.string().trim().max(500).optional().or(z.literal("")),
+});
