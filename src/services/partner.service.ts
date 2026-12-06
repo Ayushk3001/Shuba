@@ -1,4 +1,3 @@
-import { ContributionType, PaymentMethod, SettlementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { toNumber, roundMoney } from "@/lib/utils/format";
 import { recordAuditLog } from "@/lib/auth/audit";
@@ -90,8 +89,8 @@ export async function recordPartnerContribution(
     partnerId: string;
     contributionDate: string;
     amount: number;
-    contributionType: ContributionType;
-    paymentMethod: PaymentMethod;
+    contributionType: string;
+    paymentMethod: string;
     referenceNumber?: string;
     notes?: string;
   }
@@ -138,8 +137,8 @@ export async function recordPartnerSettlement(
     partnerId: string;
     settlementDate: string;
     amount: number;
-    settlementType: SettlementType;
-    paymentMethod: PaymentMethod;
+    settlementType: string;
+    paymentMethod: string;
     referenceNumber?: string;
     notes?: string;
   }

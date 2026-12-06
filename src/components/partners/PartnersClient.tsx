@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { CreatableSelect } from "@/components/ui/creatable-select";
 import { formatDate, formatINR } from "@/lib/utils/format";
 
 interface PartnerSummary {
@@ -77,11 +78,8 @@ export function PartnersClient({
     partnerId: summaries[0]?.id || "",
     contributionDate: todayStr,
     amount: "",
-    contributionType: "ADDITIONAL_CAPITAL" as
-      | "INITIAL_CAPITAL"
-      | "ADDITIONAL_CAPITAL"
-      | "OTHER_APPROVED",
-    paymentMethod: "BANK_TRANSFER" as "UPI" | "BANK_TRANSFER" | "CASH" | "OTHER",
+    contributionType: "ADDITIONAL_CAPITAL" as string,
+    paymentMethod: "BANK_TRANSFER" as string,
     referenceNumber: "",
     notes: "",
   });
@@ -90,12 +88,8 @@ export function PartnersClient({
     partnerId: summaries[0]?.id || "",
     settlementDate: todayStr,
     amount: "",
-    settlementType: "REIMBURSEMENT" as
-      | "WITHDRAWAL"
-      | "REIMBURSEMENT"
-      | "PROFIT_DISTRIBUTION"
-      | "OTHER",
-    paymentMethod: "BANK_TRANSFER" as "UPI" | "BANK_TRANSFER" | "CASH" | "OTHER",
+    settlementType: "REIMBURSEMENT" as string,
+    paymentMethod: "BANK_TRANSFER" as string,
     referenceNumber: "",
     notes: "",
   });
@@ -432,20 +426,19 @@ export function PartnersClient({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium mb-1">Type *</label>
-              <select
+              <CreatableSelect
+                fieldKey="contributionType"
+                required
                 value={contribForm.contributionType}
-                onChange={(e) =>
-                  setContribForm({
-                    ...contribForm,
-                    contributionType: e.target.value as typeof contribForm.contributionType,
-                  })
+                onChange={(val) =>
+                  setContribForm({ ...contribForm, contributionType: val })
                 }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="INITIAL_CAPITAL">Initial Capital</option>
-                <option value="ADDITIONAL_CAPITAL">Additional Capital</option>
-                <option value="OTHER_APPROVED">Other Approved</option>
-              </select>
+                defaultOptions={[
+                  { value: "INITIAL_CAPITAL", label: "Initial Capital" },
+                  { value: "ADDITIONAL_CAPITAL", label: "Additional Capital" },
+                  { value: "OTHER_APPROVED", label: "Other Approved" },
+                ]}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Amount (₹) *</label>
@@ -527,21 +520,20 @@ export function PartnersClient({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium mb-1">Type *</label>
-              <select
+              <CreatableSelect
+                fieldKey="settlementType"
+                required
                 value={settleForm.settlementType}
-                onChange={(e) =>
-                  setSettleForm({
-                    ...settleForm,
-                    settlementType: e.target.value as typeof settleForm.settlementType,
-                  })
+                onChange={(val) =>
+                  setSettleForm({ ...settleForm, settlementType: val })
                 }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="REIMBURSEMENT">Reimbursement</option>
-                <option value="WITHDRAWAL">Withdrawal</option>
-                <option value="PROFIT_DISTRIBUTION">Profit Distribution</option>
-                <option value="OTHER">Other Settlement</option>
-              </select>
+                defaultOptions={[
+                  { value: "REIMBURSEMENT", label: "Reimbursement" },
+                  { value: "WITHDRAWAL", label: "Withdrawal" },
+                  { value: "PROFIT_DISTRIBUTION", label: "Profit Distribution" },
+                  { value: "OTHER", label: "Other Settlement" },
+                ]}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Amount (₹) *</label>

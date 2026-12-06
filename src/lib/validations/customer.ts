@@ -9,7 +9,7 @@ export const customerSchema = z.object({
     .email("Invalid email address")
     .optional()
     .or(z.literal("")),
-  customerType: z.enum(["INDIVIDUAL", "CORPORATE", "EVENT_ORGANIZER", "OTHER"]),
+  customerType: z.string().trim().min(1, "Customer type is required").max(80),
   billingAddress: z.string().trim().max(500).optional().or(z.literal("")),
   deliveryAddress: z.string().trim().max(500).optional().or(z.literal("")),
   city: z.string().trim().max(80).optional().or(z.literal("")),

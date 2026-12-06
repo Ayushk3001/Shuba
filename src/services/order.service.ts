@@ -22,7 +22,7 @@ export interface OrderInputData {
   assignedPartnerId?: string;
   orderDate: string;
   expectedDeliveryDate?: string;
-  orderType: "CORPORATE_GIFTING" | "RETURN_GIFTS" | "INDIVIDUAL_GIFTING" | "CUSTOMIZED_HAMPERS" | "OTHER";
+  orderType: string;
   priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
   description?: string;
   deliveryAddress?: string;

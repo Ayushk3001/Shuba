@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
       where: {
         businessId: user.businessId,
         isArchived: archived,
-        ...(type ? { customerType: type as "INDIVIDUAL" | "CORPORATE" | "EVENT_ORGANIZER" | "OTHER" } : {}),
+        ...(type ? { customerType: type } : {}),
         ...(search
           ? {
               OR: [

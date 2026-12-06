@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { CreatableSelect } from "@/components/ui/creatable-select";
 import { formatDate, formatINR } from "@/lib/utils/format";
 
 interface PaymentRow {
@@ -84,9 +85,20 @@ export function FinanceClient({
   const [refunds, setRefunds] = useState(initialRefunds);
   const [expenses, setExpenses] = useState(initialExpenses);
   const [expenseCategories, setExpenseCategories] = useState(categories);
+  const [supplierList, setSupplierList] = useState(suppliers);
+  const [customerList, setCustomerList] = useState(customers);
   const [quickExpCatOpen, setQuickExpCatOpen] = useState(false);
   const [quickExpCatName, setQuickExpCatName] = useState("");
   const [savingExpCat, setSavingExpCat] = useState(false);
+
+  const [quickSupOpen, setQuickSupOpen] = useState(false);
+  const [quickSupName, setQuickSupName] = useState("");
+  const [savingSup, setSavingSup] = useState(false);
+
+  const [quickCustOpen, setQuickCustOpen] = useState(false);
+  const [quickCustName, setQuickCustName] = useState("");
+  const [quickCustPhone, setQuickCustPhone] = useState("");
+  const [savingCust, setSavingCust] = useState(false);
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -103,7 +115,7 @@ export function FinanceClient({
     customerId: "",
     paymentType: "PARTIAL" as "ADVANCE" | "PARTIAL" | "FINAL" | "OTHER_INCOME",
     amount: "",
-    paymentMethod: "UPI" as "UPI" | "BANK_TRANSFER" | "CASH" | "OTHER",
+    paymentMethod: "UPI" as string,
     referenceNumber: "",
     paymentDate: todayStr,
     notes: "",
@@ -117,7 +129,7 @@ export function FinanceClient({
     amount: "",
     fundingSource: "BUSINESS_FUNDS" as "BUSINESS_FUNDS" | "PARTNER_FUNDS",
     paidByPartnerId: partners[0]?.id || "",
-    paymentMethod: "UPI" as "UPI" | "BANK_TRANSFER" | "CASH" | "OTHER",
+    paymentMethod: "UPI" as string,
     supplierId: "",
     orderId: "",
     isDirectOrderCost: false,
@@ -128,7 +140,7 @@ export function FinanceClient({
   const [refForm, setRefForm] = useState({
     orderId: orders[0]?.id || "",
     amount: "",
-    paymentMethod: "UPI" as "UPI" | "BANK_TRANSFER" | "CASH" | "OTHER",
+    paymentMethod: "UPI" as string,
     referenceNumber: "",
     reason: "",
     refundDate: todayStr,
@@ -185,6 +197,69 @@ export function FinanceClient({
       router.refresh();
     } finally {
       setSavingExpCat(false);
+    }
+  }
+
+  async function handleQuickAddSupplier() {
+    const trimmed = quickSupName.trim();
+    if (!trimmed) return;
+    setSavingSup(true);
+    try {
+      const res = await fetch("/api/inventory", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "SUPPLIER", name: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to add supplier");
+        return;
+      }
+      setSupplierList((prev) =>
+        [...prev, data.supplier].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setExpForm((prev) => ({ ...prev, supplierId: data.supplier.id }));
+      setQuickSupName("");
+      setQuickSupOpen(false);
+      toast.success(`Supplier "${data.supplier.name}" added`);
+      router.refresh();
+    } finally {
+      setSavingSup(false);
+    }
+  }
+
+  async function handleQuickAddCustomer() {
+    if (!quickCustName.trim() || !quickCustPhone.trim()) return;
+    setSavingCust(true);
+    try {
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: quickCustName.trim(),
+          phone: quickCustPhone.trim(),
+          customerType: "INDIVIDUAL",
+          ignoreDuplicateWarning: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to add customer");
+        return;
+      }
+      setCustomerList((prev) =>
+        [...prev, { id: data.customer.id, name: data.customer.name }].sort((a, b) =>
+          a.name.localeCompare(b.name)
+        )
+      );
+      setPayForm((prev) => ({ ...prev, customerId: data.customer.id }));
+      setQuickCustName("");
+      setQuickCustPhone("");
+      setQuickCustOpen(false);
+      toast.success(`Customer "${data.customer.name}" added`);
+      router.refresh();
+    } finally {
+      setSavingCust(false);
     }
   }
 
@@ -627,20 +702,65 @@ export function FinanceClient({
               <label className="block text-xs font-medium mb-1">
                 Customer (Optional)
               </label>
-              <select
-                value={payForm.customerId}
-                onChange={(e) =>
-                  setPayForm({ ...payForm, customerId: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="">None</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              {quickCustOpen ? (
+                <div className="space-y-1.5 p-2 border border-[#E7E7E7] rounded-lg bg-[#FAFAF9]">
+                  <input
+                    autoFocus
+                    value={quickCustName}
+                    onChange={(e) => setQuickCustName(e.target.value)}
+                    placeholder="Customer name *"
+                    className="w-full px-2.5 py-1 text-xs border border-[#E7E7E7] rounded bg-white"
+                  />
+                  <input
+                    value={quickCustPhone}
+                    onChange={(e) => setQuickCustPhone(e.target.value)}
+                    placeholder="Phone number *"
+                    className="w-full px-2.5 py-1 text-xs border border-[#E7E7E7] rounded bg-white"
+                  />
+                  <div className="flex gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={
+                        savingCust ||
+                        !quickCustName.trim() ||
+                        !quickCustPhone.trim()
+                      }
+                      onClick={handleQuickAddCustomer}
+                    >
+                      Add
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setQuickCustOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <select
+                  value={payForm.customerId}
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW__") {
+                      setQuickCustOpen(true);
+                      return;
+                    }
+                    setPayForm({ ...payForm, customerId: e.target.value });
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                >
+                  <option value="">None</option>
+                  {customerList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  <option value="__ADD_NEW__">+ Add New Customer...</option>
+                </select>
+              )}
             </div>
           )}
 
@@ -659,21 +779,18 @@ export function FinanceClient({
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Method *</label>
-              <select
+              <CreatableSelect
+                fieldKey="paymentMethod"
+                required
                 value={payForm.paymentMethod}
-                onChange={(e) =>
-                  setPayForm({
-                    ...payForm,
-                    paymentMethod: e.target.value as typeof payForm.paymentMethod,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="UPI">UPI</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
-                <option value="CASH">Cash</option>
-                <option value="OTHER">Other</option>
-              </select>
+                onChange={(val) => setPayForm({ ...payForm, paymentMethod: val })}
+                defaultOptions={[
+                  { value: "UPI", label: "UPI" },
+                  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+                  { value: "CASH", label: "Cash" },
+                  { value: "OTHER", label: "Other" },
+                ]}
+              />
             </div>
           </div>
 
@@ -827,21 +944,18 @@ export function FinanceClient({
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Payment Method *</label>
-              <select
+              <CreatableSelect
+                fieldKey="paymentMethod"
+                required
                 value={expForm.paymentMethod}
-                onChange={(e) =>
-                  setExpForm({
-                    ...expForm,
-                    paymentMethod: e.target.value as typeof expForm.paymentMethod,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="UPI">UPI</option>
-                <option value="BANK_TRANSFER">Bank Transfer</option>
-                <option value="CASH">Cash</option>
-                <option value="OTHER">Other</option>
-              </select>
+                onChange={(val) => setExpForm({ ...expForm, paymentMethod: val })}
+                defaultOptions={[
+                  { value: "UPI", label: "UPI" },
+                  { value: "BANK_TRANSFER", label: "Bank Transfer" },
+                  { value: "CASH", label: "Cash" },
+                  { value: "OTHER", label: "Other" },
+                ]}
+              />
             </div>
           </div>
 
@@ -890,20 +1004,53 @@ export function FinanceClient({
               <label className="block text-xs font-medium mb-1">
                 Supplier (Optional)
               </label>
-              <select
-                value={expForm.supplierId}
-                onChange={(e) =>
-                  setExpForm({ ...expForm, supplierId: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="">None</option>
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+              {quickSupOpen ? (
+                <div className="flex gap-1.5">
+                  <input
+                    autoFocus
+                    value={quickSupName}
+                    onChange={(e) => setQuickSupName(e.target.value)}
+                    placeholder="Supplier name..."
+                    className="flex-1 px-2.5 py-1.5 text-sm border border-[#E7E7E7] rounded-lg"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingSup || !quickSupName.trim()}
+                    onClick={handleQuickAddSupplier}
+                  >
+                    Add
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setQuickSupOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  value={expForm.supplierId}
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW__") {
+                      setQuickSupOpen(true);
+                      return;
+                    }
+                    setExpForm({ ...expForm, supplierId: e.target.value });
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                >
+                  <option value="">None</option>
+                  {supplierList.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                  <option value="__ADD_NEW__">+ Add New Supplier...</option>
+                </select>
+              )}
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">

@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CreatableSelect } from "@/components/ui/creatable-select";
 import { formatDate } from "@/lib/utils/format";
 
 interface CustomerRow {
@@ -27,7 +28,7 @@ interface CustomerRow {
   name: string;
   phone: string;
   email: string | null;
-  customerType: "INDIVIDUAL" | "CORPORATE" | "EVENT_ORGANIZER" | "OTHER";
+  customerType: string;
   billingAddress: string | null;
   deliveryAddress: string | null;
   city: string | null;
@@ -43,7 +44,7 @@ const emptyForm = {
   name: "",
   phone: "",
   email: "",
-  customerType: "INDIVIDUAL" as "INDIVIDUAL" | "CORPORATE" | "EVENT_ORGANIZER" | "OTHER",
+  customerType: "INDIVIDUAL" as string,
   billingAddress: "",
   deliveryAddress: "",
   city: "",
@@ -400,21 +401,18 @@ export function CustomersClient({
               <label className="block text-xs font-medium text-[#252525] mb-1">
                 Customer Type *
               </label>
-              <select
+              <CreatableSelect
+                fieldKey="customerType"
+                required
                 value={form.customerType}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    customerType: e.target.value as typeof form.customerType,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="INDIVIDUAL">Individual</option>
-                <option value="CORPORATE">Corporate</option>
-                <option value="EVENT_ORGANIZER">Event Organizer</option>
-                <option value="OTHER">Other</option>
-              </select>
+                onChange={(val) => setForm({ ...form, customerType: val })}
+                defaultOptions={[
+                  { value: "INDIVIDUAL", label: "Individual" },
+                  { value: "CORPORATE", label: "Corporate" },
+                  { value: "EVENT_ORGANIZER", label: "Event Organizer" },
+                  { value: "OTHER", label: "Other" },
+                ]}
+              />
             </div>
           </div>
 

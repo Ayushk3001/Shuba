@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, getOrderStatusBadgeVariant } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CreatableSelect } from "@/components/ui/creatable-select";
 import { formatDate, formatINR } from "@/lib/utils/format";
 import { calculateOrderFinancials } from "@/lib/calculations/finance";
 
@@ -49,7 +50,7 @@ export interface OrderRow {
   assignedPartnerId: string | null;
   orderDate: string | Date;
   expectedDeliveryDate: string | Date | null;
-  orderType: "CORPORATE_GIFTING" | "RETURN_GIFTS" | "INDIVIDUAL_GIFTING" | "CUSTOMIZED_HAMPERS" | "OTHER";
+  orderType: string;
   priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
   status: string;
   description: string | null;
@@ -116,6 +117,8 @@ export function OrdersClient({
 }) {
   const router = useRouter();
   const [orders, setOrders] = useState<OrderRow[]>(initialOrders);
+  const [customerList, setCustomerList] = useState<CustomerOption[]>(customers);
+  const [productList, setProductList] = useState<ProductOption[]>(products);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
@@ -124,6 +127,19 @@ export function OrdersClient({
   const [modalOpen, setModalOpen] = useState(openNewModal);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Quick add customer / product inside Order modal
+  const [quickCustOpen, setQuickCustOpen] = useState(false);
+  const [quickCustName, setQuickCustName] = useState("");
+  const [quickCustPhone, setQuickCustPhone] = useState("");
+  const [savingQuickCust, setSavingQuickCust] = useState(false);
+
+  const [quickProdIdx, setQuickProdIdx] = useState<number | null>(null);
+  const [quickProdName, setQuickProdName] = useState("");
+  const [quickProdSku, setQuickProdSku] = useState("");
+  const [quickProdPrice, setQuickProdPrice] = useState("");
+  const [quickProdCost, setQuickProdCost] = useState("");
+  const [savingQuickProd, setSavingQuickProd] = useState(false);
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -267,7 +283,7 @@ export function OrdersClient({
     setForm({ ...form, items: next });
   }
 
-  const productMap = new Map(products.map((p) => [p.id, p]));
+  const productMap = new Map(productList.map((p) => [p.id, p]));
   const preview = calculateOrderFinancials({
     items: form.items.map((i) => ({
       quantity: Number(i.quantity) || 0,
@@ -282,6 +298,98 @@ export function OrdersClient({
     directDeliveryCost: Number(form.directDeliveryCost) || 0,
     otherDirectCost: Number(form.otherDirectCost) || 0,
   });
+
+  async function handleQuickAddCustomer() {
+    if (!quickCustName.trim() || !quickCustPhone.trim()) return;
+    setSavingQuickCust(true);
+    try {
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: quickCustName.trim(),
+          phone: quickCustPhone.trim(),
+          customerType: "INDIVIDUAL",
+          ignoreDuplicateWarning: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to add customer");
+        return;
+      }
+      const created: CustomerOption = {
+        id: data.customer.id,
+        name: data.customer.name,
+        phone: data.customer.phone,
+        deliveryAddress: data.customer.deliveryAddress ?? null,
+      };
+      setCustomerList((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setForm((prev) => ({
+        ...prev,
+        customerId: created.id,
+        deliveryAddress: created.deliveryAddress || prev.deliveryAddress,
+      }));
+      setQuickCustName("");
+      setQuickCustPhone("");
+      setQuickCustOpen(false);
+      toast.success(`Customer "${created.name}" added`);
+      router.refresh();
+    } finally {
+      setSavingQuickCust(false);
+    }
+  }
+
+  async function handleQuickAddProduct(idx: number) {
+    if (!quickProdName.trim() || !quickProdSku.trim()) return;
+    setSavingQuickProd(true);
+    try {
+      const sellingPrice = Number(quickProdPrice) || 0;
+      const currentUnitCost = Number(quickProdCost) || 0;
+      const res = await fetch("/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: quickProdName.trim(),
+          sku: quickProdSku.trim(),
+          sellingPrice,
+          currentUnitCost,
+          isActive: true,
+          createInventoryItem: false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to add product");
+        return;
+      }
+      const created: ProductOption = {
+        id: data.product.id,
+        name: data.product.name,
+        sku: data.product.sku,
+        sellingPrice: Number(data.product.sellingPrice),
+        currentUnitCost: Number(data.product.currentUnitCost),
+      };
+      setProductList((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      updateItemRow(idx, {
+        productId: created.id,
+        unitSellingPrice: created.sellingPrice,
+      });
+      setQuickProdIdx(null);
+      setQuickProdName("");
+      setQuickProdSku("");
+      setQuickProdPrice("");
+      setQuickProdCost("");
+      toast.success(`Product "${created.name}" added`);
+      router.refresh();
+    } finally {
+      setSavingQuickProd(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -545,44 +653,80 @@ export function OrdersClient({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium mb-1">Customer *</label>
-              <select
-                required
-                value={form.customerId}
-                onChange={(e) => {
-                  const cust = customers.find((c) => c.id === e.target.value);
-                  setForm({
-                    ...form,
-                    customerId: e.target.value,
-                    deliveryAddress: cust?.deliveryAddress || form.deliveryAddress,
-                  });
-                }}
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.phone})
-                  </option>
-                ))}
-              </select>
+              {quickCustOpen ? (
+                <div className="space-y-1.5 p-2 border border-[#E7E7E7] rounded-lg bg-[#FAFAF9]">
+                  <input
+                    autoFocus
+                    value={quickCustName}
+                    onChange={(e) => setQuickCustName(e.target.value)}
+                    placeholder="Customer name *"
+                    className="w-full px-2.5 py-1 text-xs border border-[#E7E7E7] rounded bg-white"
+                  />
+                  <input
+                    value={quickCustPhone}
+                    onChange={(e) => setQuickCustPhone(e.target.value)}
+                    placeholder="Phone number *"
+                    className="w-full px-2.5 py-1 text-xs border border-[#E7E7E7] rounded bg-white"
+                  />
+                  <div className="flex gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={
+                        savingQuickCust ||
+                        !quickCustName.trim() ||
+                        !quickCustPhone.trim()
+                      }
+                      onClick={handleQuickAddCustomer}
+                    >
+                      Add
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setQuickCustOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <select
+                  required
+                  value={form.customerId}
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW__") {
+                      setQuickCustOpen(true);
+                      return;
+                    }
+                    const cust = customerList.find((c) => c.id === e.target.value);
+                    setForm({
+                      ...form,
+                      customerId: e.target.value,
+                      deliveryAddress: cust?.deliveryAddress || form.deliveryAddress,
+                    });
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                >
+                  {customerList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.phone})
+                    </option>
+                  ))}
+                  <option value="__ADD_NEW__">+ Add New Customer...</option>
+                </select>
+              )}
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Order Type *</label>
-              <select
+              <CreatableSelect
+                fieldKey="orderType"
+                required
                 value={form.orderType}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    orderType: e.target.value as OrderRow["orderType"],
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                {ORDER_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setForm({ ...form, orderType: val })}
+                defaultOptions={ORDER_TYPES}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Priority</label>
@@ -665,23 +809,88 @@ export function OrdersClient({
                   className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-lg bg-[#FAFAF9] border border-[#E7E7E7]"
                 >
                   <div className="col-span-12 sm:col-span-5">
-                    <select
-                      value={item.productId}
-                      onChange={(e) => {
-                        const prod = productMap.get(e.target.value);
-                        updateItemRow(idx, {
-                          productId: e.target.value,
-                          unitSellingPrice: prod?.sellingPrice ?? 0,
-                        });
-                      }}
-                      className="w-full px-2.5 py-1.5 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-                    >
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({formatINR(p.sellingPrice)})
-                        </option>
-                      ))}
-                    </select>
+                    {quickProdIdx === idx ? (
+                      <div className="space-y-1.5 p-2 border border-[#E7E7E7] rounded bg-white">
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            autoFocus
+                            value={quickProdName}
+                            onChange={(e) => setQuickProdName(e.target.value)}
+                            placeholder="Product name *"
+                            className="px-2 py-1 text-xs border border-[#E7E7E7] rounded"
+                          />
+                          <input
+                            value={quickProdSku}
+                            onChange={(e) => setQuickProdSku(e.target.value)}
+                            placeholder="SKU *"
+                            className="px-2 py-1 text-xs border border-[#E7E7E7] rounded"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={quickProdPrice}
+                            onChange={(e) => setQuickProdPrice(e.target.value)}
+                            placeholder="Selling ₹"
+                            className="px-2 py-1 text-xs border border-[#E7E7E7] rounded"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={quickProdCost}
+                            onChange={(e) => setQuickProdCost(e.target.value)}
+                            placeholder="Cost ₹"
+                            className="px-2 py-1 text-xs border border-[#E7E7E7] rounded"
+                          />
+                        </div>
+                        <div className="flex gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={
+                              savingQuickProd ||
+                              !quickProdName.trim() ||
+                              !quickProdSku.trim()
+                            }
+                            onClick={() => handleQuickAddProduct(idx)}
+                          >
+                            Add
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setQuickProdIdx(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <select
+                        value={item.productId}
+                        onChange={(e) => {
+                          if (e.target.value === "__ADD_NEW__") {
+                            setQuickProdIdx(idx);
+                            return;
+                          }
+                          const prod = productMap.get(e.target.value);
+                          updateItemRow(idx, {
+                            productId: e.target.value,
+                            unitSellingPrice: prod?.sellingPrice ?? 0,
+                          });
+                        }}
+                        className="w-full px-2.5 py-1.5 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                      >
+                        {productList.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({formatINR(p.sellingPrice)})
+                          </option>
+                        ))}
+                        <option value="__ADD_NEW__">+ Add New Product...</option>
+                      </select>
+                    )}
                   </div>
                   <div className="col-span-4 sm:col-span-2">
                     <input

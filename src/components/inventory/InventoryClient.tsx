@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CreatableSelect } from "@/components/ui/creatable-select";
 import { formatDateTime, formatINR } from "@/lib/utils/format";
 
 interface SupplierCategoryRow {
@@ -41,7 +42,7 @@ interface InventoryRow {
   id: string;
   name: string;
   sku: string;
-  itemType: "FINISHED_PRODUCT" | "RAW_MATERIAL" | "PACKAGING_SUPPLY";
+  itemType: string;
   availableQty: number;
   reservedQty: number;
   unitOfMeasure: string;
@@ -99,10 +100,15 @@ export function InventoryClient({
   const [quickSupCatName, setQuickSupCatName] = useState("");
   const [savingSupCat, setSavingSupCat] = useState(false);
 
+  // Quick add supplier inside inventory item modal
+  const [quickSupOpen, setQuickSupOpen] = useState(false);
+  const [quickSupName, setQuickSupName] = useState("");
+  const [savingQuickSup, setSavingQuickSup] = useState(false);
+
   const [itemForm, setItemForm] = useState({
     name: "",
     sku: "",
-    itemType: "RAW_MATERIAL" as "FINISHED_PRODUCT" | "RAW_MATERIAL" | "PACKAGING_SUPPLY",
+    itemType: "RAW_MATERIAL" as string,
     unitOfMeasure: "pcs",
     minStockLevel: "5",
     purchaseCost: "0",
@@ -286,6 +292,34 @@ export function InventoryClient({
       router.refresh();
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleQuickAddSupplier() {
+    const trimmed = quickSupName.trim();
+    if (!trimmed) return;
+    setSavingQuickSup(true);
+    try {
+      const res = await fetch("/api/inventory", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "SUPPLIER", name: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to add supplier");
+        return;
+      }
+      setSuppliers((prev) =>
+        [...prev, data.supplier].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setItemForm((prev) => ({ ...prev, supplierId: data.supplier.id }));
+      setQuickSupName("");
+      setQuickSupOpen(false);
+      toast.success(`Supplier "${data.supplier.name}" added`);
+      router.refresh();
+    } finally {
+      setSavingQuickSup(false);
     }
   }
 
@@ -771,20 +805,17 @@ export function InventoryClient({
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Item Type *</label>
-              <select
+              <CreatableSelect
+                fieldKey="inventoryItemType"
+                required
                 value={itemForm.itemType}
-                onChange={(e) =>
-                  setItemForm({
-                    ...itemForm,
-                    itemType: e.target.value as typeof itemForm.itemType,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="FINISHED_PRODUCT">Finished Product</option>
-                <option value="RAW_MATERIAL">Raw Material</option>
-                <option value="PACKAGING_SUPPLY">Packaging Supply</option>
-              </select>
+                onChange={(val) => setItemForm({ ...itemForm, itemType: val })}
+                defaultOptions={[
+                  { value: "FINISHED_PRODUCT", label: "Finished Product" },
+                  { value: "RAW_MATERIAL", label: "Raw Material" },
+                  { value: "PACKAGING_SUPPLY", label: "Packaging Supply" },
+                ]}
+              />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Unit of Measure *</label>
@@ -842,20 +873,53 @@ export function InventoryClient({
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Supplier</label>
-              <select
-                value={itemForm.supplierId}
-                onChange={(e) =>
-                  setItemForm({ ...itemForm, supplierId: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                <option value="">None</option>
-                {suppliers.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+              {quickSupOpen ? (
+                <div className="flex gap-1.5">
+                  <input
+                    autoFocus
+                    value={quickSupName}
+                    onChange={(e) => setQuickSupName(e.target.value)}
+                    placeholder="Supplier name..."
+                    className="flex-1 px-2.5 py-1.5 text-sm border border-[#E7E7E7] rounded-lg"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingQuickSup || !quickSupName.trim()}
+                    onClick={handleQuickAddSupplier}
+                  >
+                    Add
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setQuickSupOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  value={itemForm.supplierId}
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW__") {
+                      setQuickSupOpen(true);
+                      return;
+                    }
+                    setItemForm({ ...itemForm, supplierId: e.target.value });
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                >
+                  <option value="">None</option>
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                  <option value="__ADD_NEW__">+ Add New Supplier...</option>
+                </select>
+              )}
             </div>
           </div>
 

@@ -12,8 +12,8 @@ export const partnerContributionSchema = z.object({
   partnerId: z.string().uuid("Partner is required"),
   contributionDate: z.string().min(1, "Contribution date is required"),
   amount: z.coerce.number().positive("Amount must be greater than zero"),
-  contributionType: z.enum(["INITIAL_CAPITAL", "ADDITIONAL_CAPITAL", "OTHER_APPROVED"]),
-  paymentMethod: z.enum(["UPI", "BANK_TRANSFER", "CASH", "OTHER"]),
+  contributionType: z.string().trim().min(1, "Contribution type is required").max(80),
+  paymentMethod: z.string().trim().min(1, "Payment method is required").max(80),
   referenceNumber: z.string().trim().max(100).optional().or(z.literal("")),
   notes: z.string().trim().max(500).optional().or(z.literal("")),
 });
@@ -22,8 +22,8 @@ export const partnerSettlementSchema = z.object({
   partnerId: z.string().uuid("Partner is required"),
   settlementDate: z.string().min(1, "Settlement date is required"),
   amount: z.coerce.number().positive("Amount must be greater than zero"),
-  settlementType: z.enum(["WITHDRAWAL", "REIMBURSEMENT", "PROFIT_DISTRIBUTION", "OTHER"]),
-  paymentMethod: z.enum(["UPI", "BANK_TRANSFER", "CASH", "OTHER"]),
+  settlementType: z.string().trim().min(1, "Settlement type is required").max(80),
+  paymentMethod: z.string().trim().min(1, "Payment method is required").max(80),
   referenceNumber: z.string().trim().max(100).optional().or(z.literal("")),
   notes: z.string().trim().max(500).optional().or(z.literal("")),
 });

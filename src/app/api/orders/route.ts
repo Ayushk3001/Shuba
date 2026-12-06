@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OrderStatus, OrderType } from "@prisma/client";
+import { OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/auth/session";
 import { orderSchema } from "@/lib/validations/order";
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
       where: {
         businessId: user.businessId,
         ...(status ? { status: status as OrderStatus } : {}),
-        ...(orderType ? { orderType: orderType as OrderType } : {}),
+        ...(orderType ? { orderType } : {}),
         ...(expectedDate
           ? {
               expectedDeliveryDate: {

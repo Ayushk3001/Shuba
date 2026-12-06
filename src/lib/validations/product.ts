@@ -18,7 +18,7 @@ export const productSchema = z.object({
 export const inventoryItemSchema = z.object({
   name: z.string().trim().min(2, "Item name is required").max(150),
   sku: z.string().trim().min(2, "SKU is required").max(60),
-  itemType: z.enum(["FINISHED_PRODUCT", "RAW_MATERIAL", "PACKAGING_SUPPLY"]),
+  itemType: z.string().trim().min(1, "Item type is required").max(80),
   unitOfMeasure: z.string().trim().min(1, "Unit is required").max(20),
   minStockLevel: z.coerce.number().min(0, "Minimum stock cannot be negative"),
   purchaseCost: z.coerce.number().min(0, "Purchase cost cannot be negative"),

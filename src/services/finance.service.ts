@@ -1,4 +1,4 @@
-import { FundingSource, PaymentMethod, PaymentType, Prisma } from "@prisma/client";
+import { FundingSource, PaymentType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { toNumber, roundMoney } from "@/lib/utils/format";
 import { calculateOutstandingBalance } from "@/lib/calculations/finance";
@@ -17,7 +17,7 @@ export async function recordPayment(
     customerId?: string;
     paymentType: PaymentType;
     amount: number;
-    paymentMethod: PaymentMethod;
+    paymentMethod: string;
     referenceNumber?: string;
     paymentDate: string;
     notes?: string;
@@ -116,7 +116,7 @@ export async function recordRefund(
     orderId: string;
     paymentId?: string;
     amount: number;
-    paymentMethod: PaymentMethod;
+    paymentMethod: string;
     referenceNumber?: string;
     reason: string;
     refundDate: string;
@@ -196,7 +196,7 @@ export async function recordExpense(
     amount: number;
     fundingSource: FundingSource;
     paidByPartnerId?: string;
-    paymentMethod: PaymentMethod;
+    paymentMethod: string;
     supplierId?: string;
     orderId?: string;
     isDirectOrderCost: boolean;
