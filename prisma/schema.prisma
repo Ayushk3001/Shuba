@@ -1,0 +1,613 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum InventoryPolicy {
+  DEDUCT_ON_CONFIRM
+  RESERVE_ON_CONFIRM
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  CORPORATE
+  EVENT_ORGANIZER
+  OTHER
+}
+
+enum InventoryItemType {
+  FINISHED_PRODUCT
+  RAW_MATERIAL
+  PACKAGING_SUPPLY
+}
+
+enum MovementType {
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT
+  PURCHASE_ENTRY
+  DAMAGED
+  RETURN
+  RESERVE
+  RELEASE
+  ORDER_DEDUCT
+  ORDER_RESTORE
+}
+
+enum OrderType {
+  CORPORATE_GIFTING
+  RETURN_GIFTS
+  INDIVIDUAL_GIFTING
+  CUSTOMIZED_HAMPERS
+  OTHER
+}
+
+enum OrderPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum OrderStatus {
+  NEW
+  CONFIRMED
+  PREPARING
+  READY_FOR_DISPATCH
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderStockState {
+  NONE
+  RESERVED
+  DEDUCTED
+  RELEASED
+}
+
+enum PaymentType {
+  ADVANCE
+  PARTIAL
+  FINAL
+  OTHER_INCOME
+}
+
+enum PaymentMethod {
+  UPI
+  BANK_TRANSFER
+  CASH
+  OTHER
+}
+
+enum FundingSource {
+  BUSINESS_FUNDS
+  PARTNER_FUNDS
+}
+
+enum ReimbursementStatus {
+  NOT_APPLICABLE
+  PENDING
+  REIMBURSED
+}
+
+enum ContributionType {
+  INITIAL_CAPITAL
+  ADDITIONAL_CAPITAL
+  OTHER_APPROVED
+}
+
+enum SettlementType {
+  WITHDRAWAL
+  REIMBURSEMENT
+  PROFIT_DISTRIBUTION
+  OTHER
+}
+
+model Business {
+  id              String          @id @default(uuid())
+  name            String          @default("Shubharambham")
+  currency        String          @default("INR")
+  inventoryPolicy InventoryPolicy @default(DEDUCT_ON_CONFIRM)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  users                User[]
+  customers            Customer[]
+  productCategories    ProductCategory[]
+  products             Product[]
+  suppliers            Supplier[]
+  inventoryItems       InventoryItem[]
+  inventoryMovements   InventoryMovement[]
+  orders               Order[]
+  payments             Payment[]
+  refunds              Refund[]
+  expenseCategories    ExpenseCategory[]
+  expenses             Expense[]
+  partnerContributions PartnerContribution[]
+  partnerSettlements   PartnerSettlement[]
+  attachments          Attachment[]
+  auditLogs            AuditLog[]
+
+  @@map("businesses")
+}
+
+model User {
+  id                 String    @id @default(uuid())
+  businessId         String
+  username           String    @unique
+  name               String
+  phone              String?
+  passwordHash       String
+  isActive           Boolean   @default(true)
+  ownershipPercent   Decimal?  @db.Decimal(5, 2)
+  profitSharePercent Decimal?  @db.Decimal(5, 2)
+  joinedAt           DateTime  @default(now())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  business              Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sessions              Session[]
+  assignedOrders        Order[]               @relation("AssignedPartner")
+  createdOrders         Order[]               @relation("OrderCreator")
+  orderStatusChanges    OrderStatusHistory[]
+  inventoryMovements    InventoryMovement[]
+  recordedPayments      Payment[]
+  recordedRefunds       Refund[]
+  paidExpenses          Expense[]             @relation("PaidByPartner")
+  recordedExpenses      Expense[]             @relation("ExpenseRecorder")
+  contributions         PartnerContribution[] @relation("ContributionPartner")
+  recordedContributions PartnerContribution[] @relation("ContributionRecorder")
+  settlements           PartnerSettlement[]   @relation("SettlementPartner")
+  recordedSettlements   PartnerSettlement[]   @relation("SettlementRecorder")
+  attachments           Attachment[]
+  auditLogs             AuditLog[]
+
+  @@index([businessId])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model LoginAttempt {
+  id          String    @id @default(uuid())
+  key         String    @unique
+  attempts    Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@map("login_attempts")
+}
+
+model Customer {
+  id              String       @id @default(uuid())
+  businessId      String
+  customerCode    String       @unique
+  name            String
+  phone           String
+  email           String?
+  customerType    CustomerType @default(INDIVIDUAL)
+  billingAddress  String?
+  deliveryAddress String?
+  city            String?
+  state           String?
+  pinCode         String?
+  notes           String?
+  isArchived      Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  orders   Order[]
+  payments Payment[]
+  refunds  Refund[]
+
+  @@index([businessId])
+  @@index([phone])
+  @@index([email])
+  @@map("customers")
+}
+
+model ProductCategory {
+  id          String   @id @default(uuid())
+  businessId  String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([businessId, name])
+  @@map("product_categories")
+}
+
+model Product {
+  id              String   @id @default(uuid())
+  businessId      String
+  categoryId      String?
+  name            String
+  sku             String   @unique
+  description     String?
+  sellingPrice    Decimal  @db.Decimal(12, 2)
+  currentUnitCost Decimal  @db.Decimal(12, 2)
+  imageUrl        String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category      ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  inventoryItem InventoryItem?
+  orderItems    OrderItem[]
+
+  @@index([businessId])
+  @@index([categoryId])
+  @@map("products")
+}
+
+model Supplier {
+  id         String   @id @default(uuid())
+  businessId String
+  name       String
+  phone      String?
+  email      String?
+  address    String?
+  notes      String?
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  inventoryItems InventoryItem[]
+  expenses       Expense[]
+
+  @@index([businessId])
+  @@map("suppliers")
+}
+
+model InventoryItem {
+  id            String            @id @default(uuid())
+  businessId    String
+  productId     String?           @unique
+  supplierId    String?
+  name          String
+  sku           String            @unique
+  itemType      InventoryItemType @default(FINISHED_PRODUCT)
+  availableQty  Decimal           @default(0) @db.Decimal(12, 3)
+  reservedQty   Decimal           @default(0) @db.Decimal(12, 3)
+  unitOfMeasure String            @default("pcs")
+  minStockLevel Decimal           @default(5) @db.Decimal(12, 3)
+  purchaseCost  Decimal           @default(0) @db.Decimal(12, 2)
+  isArchived    Boolean           @default(false)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  business  Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product   Product?            @relation(fields: [productId], references: [id], onDelete: SetNull)
+  supplier  Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  movements InventoryMovement[]
+
+  @@index([businessId])
+  @@index([itemType])
+  @@map("inventory_items")
+}
+
+model InventoryMovement {
+  id              String       @id @default(uuid())
+  businessId      String
+  inventoryItemId String
+  movementType    MovementType
+  quantity        Decimal      @db.Decimal(12, 3)
+  previousQty     Decimal      @db.Decimal(12, 3)
+  newQty          Decimal      @db.Decimal(12, 3)
+  unitCost        Decimal?     @db.Decimal(12, 2)
+  reason          String?
+  referenceType   String?
+  referenceId     String?
+  operationKey    String?      @unique
+  recordedById    String
+  movementDate    DateTime     @default(now())
+  createdAt       DateTime     @default(now())
+
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  recordedBy    User          @relation(fields: [recordedById], references: [id])
+
+  @@index([businessId])
+  @@index([inventoryItemId])
+  @@index([movementDate])
+  @@index([referenceType, referenceId])
+  @@map("inventory_movements")
+}
+
+model Order {
+  id                   String          @id @default(uuid())
+  businessId           String
+  orderNumber          String          @unique
+  customerId           String
+  assignedPartnerId    String?
+  createdById          String
+  orderDate            DateTime        @default(now())
+  expectedDeliveryDate DateTime?
+  orderType            OrderType       @default(CUSTOMIZED_HAMPERS)
+  priority             OrderPriority   @default(NORMAL)
+  status               OrderStatus     @default(NEW)
+  stockState           OrderStockState @default(NONE)
+  description          String?
+  deliveryAddress      String?
+  subtotal             Decimal         @default(0) @db.Decimal(12, 2)
+  discount             Decimal         @default(0) @db.Decimal(12, 2)
+  deliveryCharge       Decimal         @default(0) @db.Decimal(12, 2)
+  otherCharges         Decimal         @default(0) @db.Decimal(12, 2)
+  finalAmount          Decimal         @default(0) @db.Decimal(12, 2)
+  directPackagingCost  Decimal         @default(0) @db.Decimal(12, 2)
+  directDeliveryCost   Decimal         @default(0) @db.Decimal(12, 2)
+  otherDirectCost      Decimal         @default(0) @db.Decimal(12, 2)
+  customizationNotes   String?
+  packagingNotes       String?
+  customerNotes        String?
+  internalNotes        String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  business        Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer        Customer             @relation(fields: [customerId], references: [id])
+  assignedPartner User?                @relation("AssignedPartner", fields: [assignedPartnerId], references: [id], onDelete: SetNull)
+  createdBy       User                 @relation("OrderCreator", fields: [createdById], references: [id])
+  items           OrderItem[]
+  statusHistory   OrderStatusHistory[]
+  payments        Payment[]
+  refunds         Refund[]
+  expenses        Expense[]
+
+  @@index([businessId])
+  @@index([customerId])
+  @@index([status])
+  @@index([orderDate])
+  @@map("orders")
+}
+
+model OrderItem {
+  id               String   @id @default(uuid())
+  orderId          String
+  productId        String
+  description      String?
+  quantity         Decimal  @db.Decimal(12, 3)
+  unitSellingPrice Decimal  @db.Decimal(12, 2)
+  unitCostSnapshot Decimal  @db.Decimal(12, 2)
+  discount         Decimal  @default(0) @db.Decimal(12, 2)
+  lineTotal        Decimal  @db.Decimal(12, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id          String       @id @default(uuid())
+  orderId     String
+  fromStatus  OrderStatus?
+  toStatus    OrderStatus
+  changedById String
+  notes       String?
+  changedAt   DateTime     @default(now())
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User  @relation(fields: [changedById], references: [id])
+
+  @@index([orderId])
+  @@map("order_status_history")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  businessId      String
+  transactionCode String        @unique
+  orderId         String?
+  customerId      String?
+  paymentType     PaymentType   @default(PARTIAL)
+  amount          Decimal       @db.Decimal(12, 2)
+  paymentMethod   PaymentMethod @default(UPI)
+  referenceNumber String?
+  idempotencyKey  String?       @unique
+  paymentDate     DateTime      @default(now())
+  recordedById    String
+  notes           String?
+  isReversed      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order      Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  recordedBy User      @relation(fields: [recordedById], references: [id])
+  refunds    Refund[]
+
+  @@index([businessId])
+  @@index([orderId])
+  @@index([customerId])
+  @@index([paymentDate])
+  @@map("payments")
+}
+
+model Refund {
+  id              String        @id @default(uuid())
+  businessId      String
+  refundCode      String        @unique
+  orderId         String
+  customerId      String
+  paymentId       String?
+  amount          Decimal       @db.Decimal(12, 2)
+  paymentMethod   PaymentMethod @default(UPI)
+  referenceNumber String?
+  reason          String?
+  refundDate      DateTime      @default(now())
+  recordedById    String
+  createdAt       DateTime      @default(now())
+
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order      Order    @relation(fields: [orderId], references: [id])
+  customer   Customer @relation(fields: [customerId], references: [id])
+  payment    Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  recordedBy User     @relation(fields: [recordedById], references: [id])
+
+  @@index([businessId])
+  @@index([orderId])
+  @@map("refunds")
+}
+
+model ExpenseCategory {
+  id           String   @id @default(uuid())
+  businessId   String
+  name         String
+  isDirectCost Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@unique([businessId, name])
+  @@map("expense_categories")
+}
+
+model Expense {
+  id                  String              @id @default(uuid())
+  businessId          String
+  expenseCode         String              @unique
+  expenseDate         DateTime            @default(now())
+  categoryId          String
+  description         String
+  amount              Decimal             @db.Decimal(12, 2)
+  fundingSource       FundingSource       @default(BUSINESS_FUNDS)
+  paidByPartnerId     String?
+  reimbursementStatus ReimbursementStatus @default(NOT_APPLICABLE)
+  paymentMethod       PaymentMethod       @default(UPI)
+  supplierId          String?
+  orderId             String?
+  isDirectOrderCost   Boolean             @default(false)
+  receiptPath         String?
+  notes               String?
+  recordedById        String
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  business      Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category      ExpenseCategory @relation(fields: [categoryId], references: [id])
+  paidByPartner User?           @relation("PaidByPartner", fields: [paidByPartnerId], references: [id], onDelete: SetNull)
+  supplier      Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  order         Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  recordedBy    User            @relation("ExpenseRecorder", fields: [recordedById], references: [id])
+
+  @@index([businessId])
+  @@index([expenseDate])
+  @@index([categoryId])
+  @@index([paidByPartnerId])
+  @@map("expenses")
+}
+
+model PartnerContribution {
+  id               String           @id @default(uuid())
+  businessId       String
+  partnerId        String
+  contributionDate DateTime         @default(now())
+  amount           Decimal          @db.Decimal(12, 2)
+  contributionType ContributionType @default(INITIAL_CAPITAL)
+  paymentMethod    PaymentMethod    @default(BANK_TRANSFER)
+  referenceNumber  String?
+  notes            String?
+  recordedById     String
+  createdAt        DateTime         @default(now())
+
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  partner    User     @relation("ContributionPartner", fields: [partnerId], references: [id])
+  recordedBy User     @relation("ContributionRecorder", fields: [recordedById], references: [id])
+
+  @@index([businessId])
+  @@index([partnerId])
+  @@map("partner_contributions")
+}
+
+model PartnerSettlement {
+  id              String         @id @default(uuid())
+  businessId      String
+  partnerId       String
+  settlementDate  DateTime       @default(now())
+  amount          Decimal        @db.Decimal(12, 2)
+  settlementType  SettlementType @default(REIMBURSEMENT)
+  paymentMethod   PaymentMethod  @default(BANK_TRANSFER)
+  referenceNumber String?
+  notes           String?
+  recordedById    String
+  createdAt       DateTime       @default(now())
+
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  partner    User     @relation("SettlementPartner", fields: [partnerId], references: [id])
+  recordedBy User     @relation("SettlementRecorder", fields: [recordedById], references: [id])
+
+  @@index([businessId])
+  @@index([partnerId])
+  @@map("partner_settlements")
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  businessId   String
+  entityType   String
+  entityId     String
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  storagePath  String
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
+
+  @@index([businessId])
+  @@index([entityType, entityId])
+  @@map("attachments")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  businessId String
+  userId     String
+  action     String
+  entityType String
+  entityId   String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@index([businessId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
