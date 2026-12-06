@@ -152,6 +152,9 @@ export function FinanceClient({
   const [investModal, setInvestModal] = useState(false);
 
   const [investForm, setInvestForm] = useState({
+    fundingParty: "PARTNER" as "PARTNER" | "EXTERNAL",
+    partnerId: partners[0]?.id || "",
+    contributionType: "ADDITIONAL_CAPITAL",
     investmentDate: todayStr,
     investmentType: "COMPANY_FUNDS",
     investorName: "",
@@ -230,19 +233,51 @@ export function FinanceClient({
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/api/finance/investments", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(investForm),
-      });
+      const isPartner = investForm.fundingParty === "PARTNER";
+      const res = await fetch(
+        isPartner ? "/api/partners" : "/api/finance/investments",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isPartner
+              ? {
+                  kind: "CONTRIBUTION",
+                  partnerId: investForm.partnerId,
+                  contributionDate: investForm.investmentDate,
+                  amount: investForm.amount,
+                  contributionType: investForm.contributionType,
+                  paymentMethod: investForm.paymentMethod,
+                  referenceNumber: investForm.referenceNumber,
+                  notes: investForm.notes,
+                }
+              : {
+                  investmentDate: investForm.investmentDate,
+                  investmentType: investForm.investmentType,
+                  investorName: investForm.investorName,
+                  amount: investForm.amount,
+                  paymentMethod: investForm.paymentMethod,
+                  referenceNumber: investForm.referenceNumber,
+                  notes: investForm.notes,
+                }
+          ),
+        }
+      );
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error || "Failed to record investment");
         return;
       }
-      toast.success("Investment / business funds recorded (excluded from revenue)");
+      toast.success(
+        isPartner
+          ? "Partner investment recorded in Partner Capital & Business Funds"
+          : "External / company funds recorded in Business Funds (excluded from revenue)"
+      );
       setInvestModal(false);
       setInvestForm({
+        fundingParty: "PARTNER",
+        partnerId: partners[0]?.id || "",
+        contributionType: "ADDITIONAL_CAPITAL",
         investmentDate: todayStr,
         investmentType: "COMPANY_FUNDS",
         investorName: "",
@@ -1503,55 +1538,145 @@ export function FinanceClient({
         description="Record capital, loans, or funds added to the business (separate from sales revenue)."
       >
         <form onSubmit={handleRecordInvestment} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium mb-1">Date *</label>
-              <input
-                type="date"
-                required
-                value={investForm.investmentDate}
-                onChange={(e) =>
-                  setInvestForm({ ...investForm, investmentDate: e.target.value })
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              Who is Investing / Adding Funds? *
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setInvestForm({ ...investForm, fundingParty: "PARTNER" })
                 }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">
-                Investment / Fund Type *
-              </label>
-              <CreatableSelect
-                fieldKey="investmentType"
-                required
-                value={investForm.investmentType}
-                onChange={(val) =>
-                  setInvestForm({ ...investForm, investmentType: val })
+                className={`px-3 py-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                  investForm.fundingParty === "PARTNER"
+                    ? "bg-[#35182F] text-white border-[#35182F]"
+                    : "bg-white text-[#252525] border-[#E7E7E7] hover:bg-[#F3F2EF]"
+                }`}
+              >
+                Partner Investment (Capital)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setInvestForm({ ...investForm, fundingParty: "EXTERNAL" })
                 }
-                defaultOptions={[
-                  { value: "COMPANY_FUNDS", label: "Company Funds Deposit" },
-                  { value: "EXTERNAL_INVESTMENT", label: "External / Angel Investment" },
-                  { value: "BUSINESS_LOAN", label: "Business Loan" },
-                  { value: "GRANT", label: "Grant / Subsidy" },
-                  { value: "OTHER", label: "Other" },
-                ]}
-              />
+                className={`px-3 py-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                  investForm.fundingParty === "EXTERNAL"
+                    ? "bg-[#35182F] text-white border-[#35182F]"
+                    : "bg-white text-[#252525] border-[#E7E7E7] hover:bg-[#F3F2EF]"
+                }`}
+              >
+                External / Company Funds
+              </button>
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium mb-1">
-              Investor / Source Name *
-            </label>
-            <input
-              required
-              value={investForm.investorName}
-              onChange={(e) =>
-                setInvestForm({ ...investForm, investorName: e.target.value })
-              }
-              placeholder="e.g., Company Reserve, HDFC Business Loan, Angel Investor..."
-              className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
-            />
-          </div>
+          {investForm.fundingParty === "PARTNER" ? (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Partner *
+                </label>
+                <select
+                  required
+                  value={investForm.partnerId}
+                  onChange={(e) =>
+                    setInvestForm({ ...investForm, partnerId: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                >
+                  {partners.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Contribution Type *
+                </label>
+                <CreatableSelect
+                  fieldKey="contributionType"
+                  required
+                  value={investForm.contributionType}
+                  onChange={(val) =>
+                    setInvestForm({ ...investForm, contributionType: val })
+                  }
+                  defaultOptions={[
+                    { value: "INITIAL_CAPITAL", label: "Initial Capital" },
+                    { value: "ADDITIONAL_CAPITAL", label: "Additional Capital" },
+                    { value: "OTHER_APPROVED", label: "Partner Loan / Other" },
+                  ]}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={investForm.investmentDate}
+                  onChange={(e) =>
+                    setInvestForm({ ...investForm, investmentDate: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={investForm.investmentDate}
+                    onChange={(e) =>
+                      setInvestForm({ ...investForm, investmentDate: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Investment / Fund Type *
+                  </label>
+                  <CreatableSelect
+                    fieldKey="investmentType"
+                    required
+                    value={investForm.investmentType}
+                    onChange={(val) =>
+                      setInvestForm({ ...investForm, investmentType: val })
+                    }
+                    defaultOptions={[
+                      { value: "COMPANY_FUNDS", label: "Company Funds Deposit" },
+                      { value: "EXTERNAL_INVESTMENT", label: "External / Angel Investment" },
+                      { value: "BUSINESS_LOAN", label: "Business Loan" },
+                      { value: "GRANT", label: "Grant / Subsidy" },
+                      { value: "OTHER", label: "Other" },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Investor / Source Name *
+                </label>
+                <input
+                  required
+                  value={investForm.investorName}
+                  onChange={(e) =>
+                    setInvestForm({ ...investForm, investorName: e.target.value })
+                  }
+                  placeholder="e.g., Company Reserve, HDFC Business Loan, Angel Investor..."
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+                />
+              </div>
+            </>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div>
