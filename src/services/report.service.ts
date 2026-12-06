@@ -20,17 +20,12 @@ export async function getDashboardData(
   const refundDateWhere = buildDateWhere("refundDate", range);
   const expenseDateWhere = buildDateWhere("expenseDate", range);
 
+  // Batch queries (max 4 concurrent) to stay within serverless connection_limit=5
   const [
     orders,
     allActiveOrdersForReceivables,
     refunds,
     otherIncomePayments,
-    expenses,
-    lowStockItems,
-    recentOrders,
-    recentPayments,
-    recentExpenses,
-    recentMovements,
   ] = await Promise.all([
     prisma.order.findMany({
       where: {
@@ -67,6 +62,9 @@ export async function getDashboardData(
         ...(paymentDateWhere ? { paymentDate: paymentDateWhere } : {}),
       },
     }),
+  ]);
+
+  const [expenses, lowStockItems, recentOrders] = await Promise.all([
     prisma.expense.findMany({
       where: {
         businessId,
@@ -81,6 +79,9 @@ export async function getDashboardData(
       take: 5,
       include: { customer: { select: { name: true } } },
     }),
+  ]);
+
+  const [recentPayments, recentExpenses, recentMovements] = await Promise.all([
     prisma.payment.findMany({
       where: { businessId },
       orderBy: { createdAt: "desc" },
