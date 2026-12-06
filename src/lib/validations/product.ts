@@ -46,6 +46,7 @@ export const inventoryMovementSchema = z.object({
 
 export const supplierSchema = z.object({
   name: z.string().trim().min(2, "Supplier name is required").max(120),
+  categoryId: z.string().uuid().optional().or(z.literal("")),
   phone: z.string().trim().max(20).optional().or(z.literal("")),
   email: z.string().trim().email("Invalid email").optional().or(z.literal("")),
   address: z.string().trim().max(400).optional().or(z.literal("")),

@@ -6,7 +6,7 @@ import { InventoryClient } from "@/components/inventory/InventoryClient";
 
 export default async function InventoryPage() {
   const user = await requireUser();
-  const [items, movements, suppliers] = await Promise.all([
+  const [items, movements, suppliers, supplierCategories] = await Promise.all([
     prisma.inventoryItem.findMany({
       where: { businessId: user.businessId, isArchived: false },
       include: { supplier: true },
@@ -23,6 +23,11 @@ export default async function InventoryPage() {
     }),
     prisma.supplier.findMany({
       where: { businessId: user.businessId, isArchived: false },
+      include: { category: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.supplierCategory.findMany({
+      where: { businessId: user.businessId },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -44,6 +49,7 @@ export default async function InventoryPage() {
         unitCost: m.unitCost !== null ? toNumber(m.unitCost) : null,
       }))}
       initialSuppliers={suppliers}
+      initialSupplierCategories={supplierCategories}
     />
   );
 }

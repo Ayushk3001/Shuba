@@ -11,6 +11,8 @@ import {
   Truck,
   Search,
   AlertTriangle,
+  Edit2,
+  Trash2,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,9 +21,16 @@ import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDateTime, formatINR } from "@/lib/utils/format";
 
+interface SupplierCategoryRow {
+  id: string;
+  name: string;
+}
+
 interface SupplierRow {
   id: string;
   name: string;
+  categoryId: string | null;
+  category: SupplierCategoryRow | null;
   phone: string | null;
   email: string | null;
   address: string | null;
@@ -38,7 +47,8 @@ interface InventoryRow {
   unitOfMeasure: string;
   minStockLevel: number;
   purchaseCost: number;
-  supplier: SupplierRow | null;
+  supplierId: string | null;
+  supplier: { id: string; name: string } | null;
   updatedAt: string | Date;
 }
 
@@ -59,23 +69,35 @@ export function InventoryClient({
   initialItems,
   initialMovements,
   initialSuppliers,
+  initialSupplierCategories,
 }: {
   initialItems: InventoryRow[];
   initialMovements: MovementRow[];
   initialSuppliers: SupplierRow[];
+  initialSupplierCategories: SupplierCategoryRow[];
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"stock" | "movements" | "suppliers">("stock");
   const [items, setItems] = useState<InventoryRow[]>(initialItems);
   const [movements, setMovements] = useState<MovementRow[]>(initialMovements);
   const [suppliers, setSuppliers] = useState<SupplierRow[]>(initialSuppliers);
+  const [supplierCategories, setSupplierCategories] = useState<SupplierCategoryRow[]>(
+    initialSupplierCategories
+  );
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
 
   // Modals
   const [itemModal, setItemModal] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [movementModal, setMovementModal] = useState(false);
   const [supplierModal, setSupplierModal] = useState(false);
+  const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null);
+
+  // Quick add supplier category
+  const [quickSupCatOpen, setQuickSupCatOpen] = useState(false);
+  const [quickSupCatName, setQuickSupCatName] = useState("");
+  const [savingSupCat, setSavingSupCat] = useState(false);
 
   const [itemForm, setItemForm] = useState({
     name: "",
@@ -105,6 +127,7 @@ export function InventoryClient({
 
   const [supplierForm, setSupplierForm] = useState({
     name: "",
+    categoryId: "",
     phone: "",
     email: "",
     address: "",
@@ -118,48 +141,126 @@ export function InventoryClient({
     if (res.ok) {
       const data = await res.json();
       setItems(
-        data.items.map((i: InventoryRow & { availableQty: unknown; reservedQty: unknown; minStockLevel: unknown; purchaseCost: unknown }) => ({
-          ...i,
-          availableQty: Number(i.availableQty),
-          reservedQty: Number(i.reservedQty),
-          minStockLevel: Number(i.minStockLevel),
-          purchaseCost: Number(i.purchaseCost),
-        }))
+        data.items.map(
+          (
+            i: InventoryRow & {
+              availableQty: unknown;
+              reservedQty: unknown;
+              minStockLevel: unknown;
+              purchaseCost: unknown;
+            }
+          ) => ({
+            ...i,
+            availableQty: Number(i.availableQty),
+            reservedQty: Number(i.reservedQty),
+            minStockLevel: Number(i.minStockLevel),
+            purchaseCost: Number(i.purchaseCost),
+          })
+        )
       );
       setMovements(
-        data.movements.map((m: MovementRow & { quantity: unknown; previousQty: unknown; newQty: unknown; unitCost: unknown }) => ({
-          ...m,
-          quantity: Number(m.quantity),
-          previousQty: Number(m.previousQty),
-          newQty: Number(m.newQty),
-          unitCost: m.unitCost !== null ? Number(m.unitCost) : null,
-        }))
+        data.movements.map(
+          (
+            m: MovementRow & {
+              quantity: unknown;
+              previousQty: unknown;
+              newQty: unknown;
+              unitCost: unknown;
+            }
+          ) => ({
+            ...m,
+            quantity: Number(m.quantity),
+            previousQty: Number(m.previousQty),
+            newQty: Number(m.newQty),
+            unitCost: m.unitCost !== null ? Number(m.unitCost) : null,
+          })
+        )
       );
       setSuppliers(data.suppliers);
+      if (data.supplierCategories) {
+        setSupplierCategories(data.supplierCategories);
+      }
     }
   }
 
-  async function handleCreateItem(e: React.FormEvent) {
+  function openCreateItem() {
+    setEditingItemId(null);
+    setItemForm({
+      name: "",
+      sku: "",
+      itemType: "RAW_MATERIAL",
+      unitOfMeasure: "pcs",
+      minStockLevel: "5",
+      purchaseCost: "0",
+      supplierId: "",
+      initialQty: "0",
+    });
+    setItemModal(true);
+  }
+
+  function openEditItem(item: InventoryRow) {
+    setEditingItemId(item.id);
+    setItemForm({
+      name: item.name,
+      sku: item.sku,
+      itemType: item.itemType,
+      unitOfMeasure: item.unitOfMeasure,
+      minStockLevel: String(item.minStockLevel),
+      purchaseCost: String(item.purchaseCost),
+      supplierId: item.supplierId || "",
+      initialQty: String(item.availableQty),
+    });
+    setItemModal(true);
+  }
+
+  async function handleSaveItem(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await fetch("/api/inventory", {
-        method: "POST",
+      const url = editingItemId
+        ? `/api/inventory/items/${editingItemId}`
+        : "/api/inventory";
+      const method = editingItemId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(itemForm),
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "Failed to add inventory item");
+        toast.error(data.error || "Failed to save inventory item");
         return;
       }
-      toast.success("Inventory item added");
+      toast.success(
+        editingItemId ? "Inventory item updated" : "Inventory item added"
+      );
       setItemModal(false);
       await reload();
       router.refresh();
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleDeleteItem(item: InventoryRow) {
+    if (
+      !confirm(
+        `Are you sure you want to permanently delete "${item.name}" (${item.sku})?`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/inventory/items/${item.id}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.error || "Failed to delete inventory item");
+      return;
+    }
+    toast.success(`Deleted "${item.name}"`);
+    await reload();
+    router.refresh();
   }
 
   async function handleRecordMovement(e: React.FormEvent) {
@@ -188,27 +289,106 @@ export function InventoryClient({
     }
   }
 
-  async function handleCreateSupplier(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
+  function openCreateSupplier() {
+    setEditingSupplierId(null);
+    setSupplierForm({
+      name: "",
+      categoryId: "",
+      phone: "",
+      email: "",
+      address: "",
+      notes: "",
+    });
+    setQuickSupCatOpen(false);
+    setQuickSupCatName("");
+    setSupplierModal(true);
+  }
+
+  function openEditSupplier(s: SupplierRow) {
+    setEditingSupplierId(s.id);
+    setSupplierForm({
+      name: s.name,
+      categoryId: s.categoryId || "",
+      phone: s.phone || "",
+      email: s.email || "",
+      address: s.address || "",
+      notes: s.notes || "",
+    });
+    setQuickSupCatOpen(false);
+    setQuickSupCatName("");
+    setSupplierModal(true);
+  }
+
+  async function handleQuickAddSupplierCategory() {
+    const trimmed = quickSupCatName.trim();
+    if (!trimmed) return;
+    setSavingSupCat(true);
     try {
-      const res = await fetch("/api/inventory", {
+      const res = await fetch("/api/supplier-categories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...supplierForm, kind: "SUPPLIER" }),
+        body: JSON.stringify({ name: trimmed }),
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "Failed to add supplier");
+        toast.error(data.error || "Failed to add supplier category");
         return;
       }
-      toast.success("Supplier added");
+      setSupplierCategories((prev) =>
+        [...prev, data.category].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setSupplierForm((prev) => ({ ...prev, categoryId: data.category.id }));
+      setQuickSupCatName("");
+      setQuickSupCatOpen(false);
+      toast.success(`Category "${data.category.name}" added`);
+      router.refresh();
+    } finally {
+      setSavingSupCat(false);
+    }
+  }
+
+  async function handleSaveSupplier(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const url = editingSupplierId
+        ? `/api/suppliers/${editingSupplierId}`
+        : "/api/inventory";
+      const method = editingSupplierId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editingSupplierId ? supplierForm : { ...supplierForm, kind: "SUPPLIER" }
+        ),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to save supplier");
+        return;
+      }
+      toast.success(editingSupplierId ? "Supplier updated" : "Supplier added");
       setSupplierModal(false);
-      setSupplierForm({ name: "", phone: "", email: "", address: "", notes: "" });
       await reload();
+      router.refresh();
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleDeleteSupplier(s: SupplierRow) {
+    if (!confirm(`Are you sure you want to delete supplier "${s.name}"?`)) {
+      return;
+    }
+    const res = await fetch(`/api/suppliers/${s.id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.error || "Failed to delete supplier");
+      return;
+    }
+    toast.success(`Deleted supplier "${s.name}"`);
+    await reload();
+    router.refresh();
   }
 
   const filteredItems = items.filter((i) => {
@@ -257,7 +437,7 @@ export function InventoryClient({
             <ArrowUpDown className="w-4 h-4" />
             Stock Movement
           </Button>
-          <Button onClick={() => setItemModal(true)}>
+          <Button onClick={openCreateItem}>
             <Plus className="w-4 h-4 text-[#C6A15B]" />
             Add Inventory Item
           </Button>
@@ -320,7 +500,7 @@ export function InventoryClient({
               title="No inventory items"
               description="Add raw materials, packaging supplies, or finished products."
               action={
-                <Button onClick={() => setItemModal(true)}>
+                <Button onClick={openCreateItem}>
                   <Plus className="w-4 h-4" />
                   Add Inventory Item
                 </Button>
@@ -339,7 +519,7 @@ export function InventoryClient({
                       <th className="px-4 py-3 font-medium">Min Level</th>
                       <th className="px-4 py-3 font-medium">Purchase Cost</th>
                       <th className="px-4 py-3 font-medium">Supplier</th>
-                      <th className="px-4 py-3 font-medium text-right">Quick Action</th>
+                      <th className="px-4 py-3 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E7E7E7]">
@@ -382,23 +562,41 @@ export function InventoryClient({
                             {item.supplier?.name || "—"}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setMoveForm({
-                                  inventoryItemId: item.id,
-                                  movementType: "STOCK_IN",
-                                  direction: "INCREASE",
-                                  quantity: "",
-                                  unitCost: String(item.purchaseCost),
-                                  reason: "",
-                                });
-                                setMovementModal(true);
-                              }}
-                            >
-                              Update Stock
-                            </Button>
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setMoveForm({
+                                    inventoryItemId: item.id,
+                                    movementType: "STOCK_IN",
+                                    direction: "INCREASE",
+                                    quantity: "",
+                                    unitCost: String(item.purchaseCost),
+                                    reason: "",
+                                  });
+                                  setMovementModal(true);
+                                }}
+                              >
+                                Stock
+                              </Button>
+                              <button
+                                type="button"
+                                onClick={() => openEditItem(item)}
+                                className="p-1.5 rounded-md hover:bg-[#F3F2EF] text-[#252525] cursor-pointer"
+                                title="Edit item"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteItem(item)}
+                                className="p-1.5 rounded-md hover:bg-red-50 text-red-600 cursor-pointer"
+                                title="Delete item"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -467,7 +665,7 @@ export function InventoryClient({
       {tab === "suppliers" && (
         <div className="space-y-4">
           <div className="flex justify-end">
-            <Button onClick={() => setSupplierModal(true)}>
+            <Button onClick={openCreateSupplier}>
               <Truck className="w-4 h-4 text-[#C6A15B]" />
               Add Supplier
             </Button>
@@ -476,9 +674,9 @@ export function InventoryClient({
             <EmptyState
               icon={Truck}
               title="No suppliers added"
-              description="Keep track of vendors for hampers, boxes, chocolates, and raw materials."
+              description="Keep track of vendors for hampers, bags, boxes, chocolates, and raw materials."
               action={
-                <Button onClick={() => setSupplierModal(true)}>
+                <Button onClick={openCreateSupplier}>
                   Add Supplier
                 </Button>
               }
@@ -490,21 +688,50 @@ export function InventoryClient({
                   <thead className="bg-[#FAFAF9] border-b border-[#E7E7E7] text-xs text-[#777777] uppercase">
                     <tr>
                       <th className="px-4 py-3 font-medium">Supplier</th>
+                      <th className="px-4 py-3 font-medium">Category</th>
                       <th className="px-4 py-3 font-medium">Phone</th>
                       <th className="px-4 py-3 font-medium">Email</th>
                       <th className="px-4 py-3 font-medium">Address</th>
+                      <th className="px-4 py-3 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E7E7E7]">
                     {suppliers.map((s) => (
-                      <tr key={s.id}>
+                      <tr key={s.id} className="hover:bg-[#FAFAF9]">
                         <td className="px-4 py-3 font-medium">{s.name}</td>
+                        <td className="px-4 py-3">
+                          {s.category ? (
+                            <Badge variant="plum">{s.category.name}</Badge>
+                          ) : (
+                            <span className="text-xs text-[#777777]">—</span>
+                          )}
+                        </td>
                         <td className="px-4 py-3">{s.phone || "—"}</td>
                         <td className="px-4 py-3 text-xs text-[#777777]">
                           {s.email || "—"}
                         </td>
                         <td className="px-4 py-3 text-xs text-[#777777]">
                           {s.address || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditSupplier(s)}
+                              className="p-1.5 rounded-md hover:bg-[#F3F2EF] text-[#252525] cursor-pointer"
+                              title="Edit supplier"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSupplier(s)}
+                              className="p-1.5 rounded-md hover:bg-red-50 text-red-600 cursor-pointer"
+                              title="Delete supplier"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -516,13 +743,13 @@ export function InventoryClient({
         </div>
       )}
 
-      {/* Add Inventory Item Modal */}
+      {/* Add / Edit Inventory Item Modal */}
       <Modal
         open={itemModal}
         onClose={() => setItemModal(false)}
-        title="Add Inventory Item"
+        title={editingItemId ? "Edit Inventory Item" : "Add Inventory Item"}
       >
-        <form onSubmit={handleCreateItem} className="space-y-4">
+        <form onSubmit={handleSaveItem} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium mb-1">Item Name *</label>
@@ -572,7 +799,9 @@ export function InventoryClient({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Opening Qty</label>
+              <label className="block text-xs font-medium mb-1">
+                {editingItemId ? "Available Qty" : "Opening Qty"}
+              </label>
               <input
                 type="number"
                 step="0.01"
@@ -606,7 +835,7 @@ export function InventoryClient({
                 min="0"
                 value={itemForm.purchaseCost}
                 onChange={(e) =>
-                  setFormCost(e.target.value)
+                  setItemForm({ ...itemForm, purchaseCost: e.target.value })
                 }
                 className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
               />
@@ -635,7 +864,11 @@ export function InventoryClient({
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Create Item"}
+              {saving
+                ? "Saving..."
+                : editingItemId
+                ? "Save Changes"
+                : "Create Item"}
             </Button>
           </div>
         </form>
@@ -767,23 +1000,78 @@ export function InventoryClient({
         </form>
       </Modal>
 
-      {/* Supplier Modal */}
+      {/* Add / Edit Supplier Modal */}
       <Modal
         open={supplierModal}
         onClose={() => setSupplierModal(false)}
-        title="Add Supplier"
+        title={editingSupplierId ? "Edit Supplier" : "Add Supplier"}
       >
-        <form onSubmit={handleCreateSupplier} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium mb-1">Supplier Name *</label>
-            <input
-              required
-              value={supplierForm.name}
-              onChange={(e) =>
-                setSupplierForm({ ...supplierForm, name: e.target.value })
-              }
-              className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
-            />
+        <form onSubmit={handleSaveSupplier} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium mb-1">Supplier Name *</label>
+              <input
+                required
+                value={supplierForm.name}
+                onChange={(e) =>
+                  setSupplierForm({ ...supplierForm, name: e.target.value })
+                }
+                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+              />
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium">Category</label>
+                <button
+                  type="button"
+                  onClick={() => setQuickSupCatOpen(!quickSupCatOpen)}
+                  className="text-[11px] font-medium text-[#35182F] hover:underline cursor-pointer"
+                >
+                  {quickSupCatOpen ? "Cancel" : "+ Add New"}
+                </button>
+              </div>
+              {quickSupCatOpen ? (
+                <div className="flex gap-1.5">
+                  <input
+                    value={quickSupCatName}
+                    onChange={(e) => setQuickSupCatName(e.target.value)}
+                    placeholder="New category..."
+                    className="flex-1 px-2.5 py-1.5 text-sm border border-[#E7E7E7] rounded-lg"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingSupCat || !quickSupCatName.trim()}
+                    onClick={handleQuickAddSupplierCategory}
+                  >
+                    Add
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  value={supplierForm.categoryId}
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW__") {
+                      setQuickSupCatOpen(true);
+                      return;
+                    }
+                    setSupplierForm({
+                      ...supplierForm,
+                      categoryId: e.target.value,
+                    });
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                >
+                  <option value="">Select category</option>
+                  {supplierCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  <option value="__ADD_NEW__">+ Add New Category...</option>
+                </select>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -819,6 +1107,16 @@ export function InventoryClient({
               className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
             />
           </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Notes</label>
+            <input
+              value={supplierForm.notes}
+              onChange={(e) =>
+                setSupplierForm({ ...supplierForm, notes: e.target.value })
+              }
+              className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+            />
+          </div>
           <div className="flex justify-end gap-2 pt-2">
             <Button
               type="button"
@@ -828,15 +1126,15 @@ export function InventoryClient({
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Add Supplier"}
+              {saving
+                ? "Saving..."
+                : editingSupplierId
+                ? "Save Changes"
+                : "Add Supplier"}
             </Button>
           </div>
         </form>
       </Modal>
     </div>
   );
-
-  function setFormCost(val: string) {
-    setItemForm({ ...itemForm, purchaseCost: val });
-  }
 }

@@ -120,6 +120,7 @@ model Business {
   customers            Customer[]
   productCategories    ProductCategory[]
   products             Product[]
+  supplierCategories   SupplierCategory[]
   suppliers            Supplier[]
   inventoryItems       InventoryItem[]
   inventoryMovements   InventoryMovement[]
@@ -263,9 +264,24 @@ model Product {
   @@map("products")
 }
 
+model SupplierCategory {
+  id         String   @id @default(uuid())
+  businessId String
+  name       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business  Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  suppliers Supplier[]
+
+  @@unique([businessId, name])
+  @@map("supplier_categories")
+}
+
 model Supplier {
   id         String   @id @default(uuid())
   businessId String
+  categoryId String?
   name       String
   phone      String?
   email      String?
@@ -275,11 +291,13 @@ model Supplier {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business       Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category       SupplierCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   inventoryItems InventoryItem[]
   expenses       Expense[]
 
   @@index([businessId])
+  @@index([categoryId])
   @@map("suppliers")
 }
 

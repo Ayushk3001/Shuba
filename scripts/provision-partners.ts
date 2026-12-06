@@ -7,6 +7,7 @@ const prisma = new PrismaClient();
 const BCRYPT_ROUNDS = 12;
 
 const DEFAULT_PRODUCT_CATEGORIES = [
+  "BAGS",
   "Gift Hampers",
   "Packaging Materials",
   "Chocolates",

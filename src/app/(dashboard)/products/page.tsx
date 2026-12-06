@@ -11,6 +11,16 @@ export default async function ProductsPage({
 }) {
   const user = await requireUser();
   const sp = await searchParams;
+
+  // Ensure BAGS category exists for this business
+  await prisma.productCategory.upsert({
+    where: {
+      businessId_name: { businessId: user.businessId, name: "BAGS" },
+    },
+    update: {},
+    create: { businessId: user.businessId, name: "BAGS" },
+  });
+
   const [products, categories] = await Promise.all([
     prisma.product.findMany({
       where: { businessId: user.businessId },
@@ -19,6 +29,7 @@ export default async function ProductsPage({
     }),
     prisma.productCategory.findMany({
       where: { businessId: user.businessId },
+      include: { _count: { select: { products: true } } },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -30,6 +41,7 @@ export default async function ProductsPage({
     inventoryItem: p.inventoryItem
       ? {
           availableQty: toNumber(p.inventoryItem.availableQty),
+          minStockLevel: toNumber(p.inventoryItem.minStockLevel),
           unitOfMeasure: p.inventoryItem.unitOfMeasure,
         }
       : null,
@@ -38,7 +50,7 @@ export default async function ProductsPage({
   return (
     <ProductsClient
       initialProducts={serialized}
-      categories={categories}
+      initialCategories={categories}
       openNewModal={sp.new === "1"}
     />
   );

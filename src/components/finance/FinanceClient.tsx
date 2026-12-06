@@ -83,6 +83,10 @@ export function FinanceClient({
   const [payments, setPayments] = useState(initialPayments);
   const [refunds, setRefunds] = useState(initialRefunds);
   const [expenses, setExpenses] = useState(initialExpenses);
+  const [expenseCategories, setExpenseCategories] = useState(categories);
+  const [quickExpCatOpen, setQuickExpCatOpen] = useState(false);
+  const [quickExpCatName, setQuickExpCatName] = useState("");
+  const [savingExpCat, setSavingExpCat] = useState(false);
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -146,6 +150,41 @@ export function FinanceClient({
     if (eRes.ok) {
       const eData = await eRes.json();
       setExpenses(eData.expenses);
+      if (eData.categories) {
+        setExpenseCategories(eData.categories);
+      }
+    }
+  }
+
+  async function handleQuickAddExpenseCategory() {
+    const trimmed = quickExpCatName.trim();
+    if (!trimmed) return;
+    setSavingExpCat(true);
+    try {
+      const res = await fetch("/api/expense-categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Failed to add category");
+        return;
+      }
+      setExpenseCategories((prev) =>
+        [...prev, data.category].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setExpForm((prev) => ({
+        ...prev,
+        categoryId: data.category.id,
+        isDirectOrderCost: data.category.isDirectCost ?? false,
+      }));
+      setQuickExpCatName("");
+      setQuickExpCatOpen(false);
+      toast.success(`Category "${data.category.name}" added`);
+      router.refresh();
+    } finally {
+      setSavingExpCat(false);
     }
   }
 
@@ -703,26 +742,59 @@ export function FinanceClient({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Category *</label>
-              <select
-                required
-                value={expForm.categoryId}
-                onChange={(e) => {
-                  const cat = categories.find((c) => c.id === e.target.value);
-                  setExpForm({
-                    ...expForm,
-                    categoryId: e.target.value,
-                    isDirectOrderCost: cat?.isDirectCost ?? false,
-                  });
-                }}
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium">Category *</label>
+                <button
+                  type="button"
+                  onClick={() => setQuickExpCatOpen(!quickExpCatOpen)}
+                  className="text-[11px] font-medium text-[#35182F] hover:underline cursor-pointer"
+                >
+                  {quickExpCatOpen ? "Cancel" : "+ Add New"}
+                </button>
+              </div>
+              {quickExpCatOpen ? (
+                <div className="flex gap-1.5">
+                  <input
+                    value={quickExpCatName}
+                    onChange={(e) => setQuickExpCatName(e.target.value)}
+                    placeholder="New category name..."
+                    className="flex-1 px-2.5 py-1.5 text-sm border border-[#E7E7E7] rounded-lg"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingExpCat || !quickExpCatName.trim()}
+                    onClick={handleQuickAddExpenseCategory}
+                  >
+                    Add
+                  </Button>
+                </div>
+              ) : (
+                <select
+                  required
+                  value={expForm.categoryId}
+                  onChange={(e) => {
+                    if (e.target.value === "__ADD_NEW__") {
+                      setQuickExpCatOpen(true);
+                      return;
+                    }
+                    const cat = expenseCategories.find((c) => c.id === e.target.value);
+                    setExpForm({
+                      ...expForm,
+                      categoryId: e.target.value,
+                      isDirectOrderCost: cat?.isDirectCost ?? false,
+                    });
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                >
+                  {expenseCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  <option value="__ADD_NEW__">+ Add New Category...</option>
+                </select>
+              )}
             </div>
           </div>
 

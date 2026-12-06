@@ -7,7 +7,7 @@ import { recordAuditLog } from "@/lib/auth/audit";
 export async function GET() {
   try {
     const user = await requireApiUser();
-    const [items, movements, suppliers] = await Promise.all([
+    const [items, movements, suppliers, supplierCategories] = await Promise.all([
       prisma.inventoryItem.findMany({
         where: { businessId: user.businessId, isArchived: false },
         include: { supplier: true, product: true },
@@ -24,11 +24,16 @@ export async function GET() {
       }),
       prisma.supplier.findMany({
         where: { businessId: user.businessId, isArchived: false },
+        include: { category: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.supplierCategory.findMany({
+        where: { businessId: user.businessId },
         orderBy: { name: "asc" },
       }),
     ]);
 
-    return NextResponse.json({ items, movements, suppliers });
+    return NextResponse.json({ items, movements, suppliers, supplierCategories });
   } catch (err) {
     if (err instanceof Error && err.message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -57,11 +62,13 @@ export async function POST(req: NextRequest) {
         data: {
           businessId: user.businessId,
           name: parsed.data.name,
+          categoryId: parsed.data.categoryId || null,
           phone: parsed.data.phone || null,
           email: parsed.data.email || null,
           address: parsed.data.address || null,
           notes: parsed.data.notes || null,
         },
+        include: { category: true },
       });
       await recordAuditLog({
         businessId: user.businessId,
