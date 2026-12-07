@@ -551,7 +551,7 @@ export function InventoryClient({
                       <th className="px-4 py-3 font-medium">Available</th>
                       <th className="px-4 py-3 font-medium">Reserved</th>
                       <th className="px-4 py-3 font-medium">Min Level</th>
-                      <th className="px-4 py-3 font-medium">Purchase Cost</th>
+                      <th className="px-4 py-3 font-medium">Per-Unit Cost</th>
                       <th className="px-4 py-3 font-medium">Supplier</th>
                       <th className="px-4 py-3 font-medium text-right">Actions</th>
                     </tr>
@@ -819,47 +819,72 @@ export function InventoryClient({
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Unit of Measure *</label>
-              <input
+              <CreatableSelect
+                fieldKey="unitOfMeasure"
                 required
                 value={itemForm.unitOfMeasure}
-                onChange={(e) =>
-                  setItemForm({ ...itemForm, unitOfMeasure: e.target.value })
+                onChange={(val) =>
+                  setItemForm({ ...itemForm, unitOfMeasure: val })
                 }
-                placeholder="pcs, kg, boxes, rolls..."
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+                defaultOptions={[
+                  { value: "pcs", label: "pcs (Pieces)" },
+                  { value: "mtr", label: "mtr (Meters)" },
+                  { value: "kg", label: "kg (Kilograms)" },
+                  { value: "g", label: "g (Grams)" },
+                  { value: "boxes", label: "boxes" },
+                  { value: "rolls", label: "rolls" },
+                  { value: "packs", label: "packs" },
+                  { value: "sets", label: "sets" },
+                  { value: "dozens", label: "dozens" },
+                  { value: "liters", label: "liters" },
+                ]}
               />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">
-                {editingItemId ? "Available Qty" : "Opening Qty"}
+                {editingItemId ? "Available Qty" : "Opening Qty"} ({itemForm.unitOfMeasure || "pcs"})
               </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={itemForm.initialQty}
-                onChange={(e) =>
-                  setItemForm({ ...itemForm, initialQty: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
-              />
+              <div className="relative">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={itemForm.initialQty}
+                  onChange={(e) =>
+                    setItemForm({ ...itemForm, initialQty: e.target.value })
+                  }
+                  className="w-full pl-3 pr-14 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#777777]">
+                  {itemForm.unitOfMeasure || "pcs"}
+                </span>
+              </div>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Min Stock Level *</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                required
-                value={itemForm.minStockLevel}
-                onChange={(e) =>
-                  setItemForm({ ...itemForm, minStockLevel: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
-              />
+              <label className="block text-xs font-medium mb-1">
+                Min Stock Level ({itemForm.unitOfMeasure || "pcs"}) *
+              </label>
+              <div className="relative">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  value={itemForm.minStockLevel}
+                  onChange={(e) =>
+                    setItemForm({ ...itemForm, minStockLevel: e.target.value })
+                  }
+                  className="w-full pl-3 pr-14 py-2 text-sm border border-[#E7E7E7] rounded-lg"
+                />
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#777777]">
+                  {itemForm.unitOfMeasure || "pcs"}
+                </span>
+              </div>
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Purchase Cost (₹)</label>
+              <label className="block text-xs font-medium mb-1">
+                Per-{itemForm.unitOfMeasure || "Piece"} Cost (₹)
+              </label>
               <input
                 type="number"
                 step="0.01"
@@ -870,6 +895,9 @@ export function InventoryClient({
                 }
                 className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
               />
+              <p className="text-[11px] text-[#777777] mt-1">
+                Enter per-piece / per-{itemForm.unitOfMeasure || "unit"} cost (not for a bunch).
+              </p>
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Supplier</label>
@@ -1005,7 +1033,9 @@ export function InventoryClient({
             )}
 
             <div>
-              <label className="block text-xs font-medium mb-1">Quantity *</label>
+              <label className="block text-xs font-medium mb-1">
+                Quantity ({items.find((i) => i.id === moveForm.inventoryItemId)?.unitOfMeasure || "unit"}) *
+              </label>
               <input
                 type="number"
                 step="0.01"
@@ -1022,7 +1052,7 @@ export function InventoryClient({
             {moveForm.movementType === "PURCHASE_ENTRY" && (
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  Unit Purchase Cost (₹)
+                  Per-{items.find((i) => i.id === moveForm.inventoryItemId)?.unitOfMeasure || "Piece"} Cost (₹)
                 </label>
                 <input
                   type="number"
@@ -1034,6 +1064,9 @@ export function InventoryClient({
                   }
                   className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
                 />
+                <p className="text-[11px] text-[#777777] mt-1">
+                  Per-piece / per-unit cost, not for a bunch.
+                </p>
               </div>
             )}
           </div>

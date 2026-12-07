@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
+import { CreatableSelect } from "@/components/ui/creatable-select";
 import { formatINR } from "@/lib/utils/format";
 
 interface CategoryRow {
@@ -576,7 +577,7 @@ export function ProductsClient({
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">
-                Current Unit Cost (₹) *
+                Per-Piece / Unit Cost (₹) *
               </label>
               <input
                 type="number"
@@ -589,6 +590,9 @@ export function ProductsClient({
                 }
                 className="w-full px-3 py-2 text-sm border border-[#E7E7E7] rounded-lg"
               />
+              <p className="text-[11px] text-[#777777] mt-1">
+                Enter cost per piece/unit (not for a bunch).
+              </p>
             </div>
           </div>
 
@@ -637,7 +641,7 @@ export function ProductsClient({
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[11px] text-[#777777] mb-1">
-                    {editingId ? "Available Stock" : "Opening Stock"}
+                    {editingId ? "Available Stock" : "Opening Stock"} ({form.unitOfMeasure || "pcs"})
                   </label>
                   <input
                     type="number"
@@ -652,7 +656,7 @@ export function ProductsClient({
                 </div>
                 <div>
                   <label className="block text-[11px] text-[#777777] mb-1">
-                    Min Level
+                    Min Level ({form.unitOfMeasure || "pcs"})
                   </label>
                   <input
                     type="number"
@@ -669,12 +673,24 @@ export function ProductsClient({
                   <label className="block text-[11px] text-[#777777] mb-1">
                     Unit
                   </label>
-                  <input
+                  <CreatableSelect
+                    fieldKey="unitOfMeasure"
+                    required
                     value={form.unitOfMeasure}
-                    onChange={(e) =>
-                      setForm({ ...form, unitOfMeasure: e.target.value })
+                    onChange={(val) =>
+                      setForm({ ...form, unitOfMeasure: val })
                     }
                     className="w-full px-2.5 py-1.5 text-sm border border-[#E7E7E7] rounded-lg bg-white"
+                    defaultOptions={[
+                      { value: "pcs", label: "pcs" },
+                      { value: "mtr", label: "mtr" },
+                      { value: "kg", label: "kg" },
+                      { value: "g", label: "g" },
+                      { value: "boxes", label: "boxes" },
+                      { value: "rolls", label: "rolls" },
+                      { value: "packs", label: "packs" },
+                      { value: "sets", label: "sets" },
+                    ]}
                   />
                 </div>
               </div>
